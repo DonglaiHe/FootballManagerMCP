@@ -9,16 +9,76 @@ namespace McpServer.Tools;
 public static class CompetitionsTools
 {
     [McpServerTool(Name = "get_competitions")]
-    [Description("List the leagues whose stats screens get_competition_stats can read, and whose squads " +
-                 "get_expiring_contracts_by_league can, live from the user's running " +
-                 "Football Manager 27 save: the user's league first, then every league the game plays out in the " +
-                 "nations of the user's continent, each with its FM id, nation and the game's reputation for it (the " +
-                 "higher, the stronger: compare with the user's league to find leagues of a similar level). Names are " +
-                 "in the game's display language. This only reads.")]
+    [Description("List the competitions whose stats screens get_competition_stats can read, whose squads " +
+                 "get_expiring_contracts_by_league can, whose standings get_league_table can, and whose knockout " +
+                 "brackets get_cup_bracket can, live from the user's running Football Manager 27 save: the user's " +
+                 "league first, all active competitions the user's club is playing in (domestic cups and continental " +
+                 "competitions), then every league the game plays out in the nations of the user's continent, each with " +
+                 "its FM id, nation and the game's reputation for it (the higher, the stronger: compare with the user's " +
+                 "league to find leagues of a similar level). Names are in the game's display language. This only reads.")]
     public static async Task<string> GetCompetitions(IHttpClientFactory httpFactory)
     {
         var http = httpFactory.CreateClient("FootballManagerApi");
         var response = await http.GetAsync("/api/v1/competitions");
+        return await response.ReadContentOrError();
+    }
+
+    [McpServerTool(Name = "get_cup_bracket")]
+    [Description("Read the knockout rounds and ties (bracket) of a cup competition or continental knockout phase " +
+                 "from the user's running Football Manager 27 save: round names, tie counts, draw dates for undrawn " +
+                 "rounds, and each tie's home/away teams, match date, scores, aggregate scores (when two-legged), " +
+                 "completion status, winner, extra-time or penalty shootout decision, and an involvesUserTeam flag. " +
+                 "Defaults to loading ties for the latest drawn round and rounds with at most 16 ties (to keep " +
+                 "early qualifying rounds compact); pass round to inspect a specific round, or includeEarlyRounds=true " +
+                 "to load all ties. Pass a competition name or FM id from get_competitions. This only reads.")]
+    public static async Task<string> GetCupBracket(
+        IHttpClientFactory httpFactory,
+        [Description("The cup or competition name as the game writes it, or its FM id, from get_competitions.")]
+        string competition,
+        [Description("Optional round name (or part of it) to narrow to a single round, e.g. Semi Final, Third Round.")]
+        string? round = null,
+        [Description("Set true to also load ties for early rounds that have more than 16 ties (false by default).")]
+        bool includeEarlyRounds = false)
+    {
+        var http = httpFactory.CreateClient("FootballManagerApi");
+
+        var query = new List<string>();
+        Add(query, "competition", competition);
+        Add(query, "round", round);
+
+        if (includeEarlyRounds)
+        {
+            query.Add("includeEarlyRounds=true");
+        }
+
+        var response = await http.GetAsync($"/api/v1/competitions/bracket?{string.Join('&', query)}");
+        return await response.ReadContentOrError();
+    }
+
+    [McpServerTool(Name = "get_league_table")]
+    [Description("Read the current league or league-phase standings from the user's running Football Manager 27 " +
+                 "save: position, team, matches played/won/drawn/lost, goals for/against/difference, points, last five " +
+                 "results in that competition (oldest to newest, e.g. WWWDW), qualification/play-off/relegation zone " +
+                 "label, decided fate (such as champion, qualified, or relegated), home and away record splits when " +
+                 "kept by the game (usually for domestic leagues), and an isUserTeam flag on the user's own club. " +
+                 "Works for domestic leagues and continental league phases (such as UEFA Champions League). Defaults to " +
+                 "the user's league, or pass a competition name or FM id from get_competitions. This only reads.")]
+    public static async Task<string> GetLeagueTable(
+        IHttpClientFactory httpFactory,
+        [Description("The competition's name as the game writes it, or its FM id, from get_competitions; the user's " +
+                     "league when left out.")]
+        string? competition = null)
+    {
+        var http = httpFactory.CreateClient("FootballManagerApi");
+
+        var query = new List<string>();
+        Add(query, "competition", competition);
+
+        var path = query.Count == 0
+            ? "/api/v1/competitions/table"
+            : $"/api/v1/competitions/table?{string.Join('&', query)}";
+
+        var response = await http.GetAsync(path);
         return await response.ReadContentOrError();
     }
 

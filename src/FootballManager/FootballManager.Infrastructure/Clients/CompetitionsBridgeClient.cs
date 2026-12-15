@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using FootballManager.Application.Interfaces;
 using FootballManager.Domain.Competitions;
 using FootballManager.Domain.Players;
@@ -56,17 +57,21 @@ internal sealed class CompetitionsBridgeClient(GameBridge bridge, GameVocabulary
         return team.Values.Id;
     }
 
-    // The user's league first, then each nation's leagues in the game's order; a league split in parts by its parts,
-    // which are the ones with tables.
+    // The user's league first, then competitions the user's club is playing in, then each nation's leagues in the
+    // game's order; a league split in parts by its parts, which are the ones with tables.
     public async Task<List<CompetitionInfo>> GetCompetitionsAsync(CancellationToken cancellationToken = default)
     {
         var userLeague = GetUserLeagueAsync(cancellationToken);
+        var currentComps = bridge.GetListAsync<BridgeCompetitionDto>(
+            BridgeQuery.FromHuman().List(CompetitionConstants.CurrentComps).Props(CompetitionConstants.CurrentCompetitionProperties),
+            cancellationToken,
+            gapsExpected: true);
         var nations = bridge.GetListAsync<BridgeNationDto>(
             ForMen(BridgeQuery.FromHuman()).List(CompetitionConstants.Nations).Props([GameConstants.Name]),
             cancellationToken,
             gapsExpected: true);
 
-        await Task.WhenAll(userLeague, nations);
+        await Task.WhenAll(userLeague, currentComps, nations);
 
         var nationNames = (await nations).Items.Select(nation => nation.Values.Name).ToList();
         var leaguePaths = nationNames.Select((_, index) => $"{TeamConstants.Item(CompetitionConstants.Nations, index)}.{CompetitionConstants.Leagues}").ToList();
@@ -103,12 +108,33 @@ internal sealed class CompetitionsBridgeClient(GameBridge bridge, GameVocabulary
             }
         }
 
-        var competitions = new List<CompetitionInfo> { await userLeague };
+        var user = await userLeague;
+        var competitions = new List<CompetitionInfo> { user };
+        var seen = new HashSet<int> { user.Id };
 
-        foreach (var (competition, path) in found.Where(league => league.Competition.Id != competitions[0].Id))
+        var currentItems = (await currentComps).Items;
+
+        for (var index = 0; index < currentItems.Count; index++)
         {
-            competitions.Add(competition);
-            _paths.TryAdd(competition.Id, path);
+            var item = currentItems[index].Values;
+
+            if (item.Id is not > 0 || string.IsNullOrWhiteSpace(item.Name) || !seen.Add(item.Id.Value))
+            {
+                continue;
+            }
+
+            var path = TeamConstants.Item(CompetitionConstants.CurrentComps, index);
+            competitions.Add(item.Adapt<CompetitionInfo>());
+            _paths.TryAdd(item.Id.Value, path);
+        }
+
+        foreach (var (competition, path) in found)
+        {
+            if (seen.Add(competition.Id))
+            {
+                competitions.Add(competition);
+                _paths.TryAdd(competition.Id, path);
+            }
         }
 
         return competitions;
@@ -240,6 +266,436 @@ internal sealed class CompetitionsBridgeClient(GameBridge bridge, GameVocabulary
         return DateOnly.TryParseExact(today.Values.Today, MatchConstants.DateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
             ? date
             : null;
+    }
+
+    public async Task<LeagueTable?> GetLeagueTableAsync(int competitionId, CancellationToken cancellationToken = default)
+    {
+        var path = await PathAsync(competitionId, cancellationToken);
+        var seasonTask = bridge.GetRecordAsync<BridgeCompetitionSeasonDto>(
+            ForMen(BridgeQuery.FromHuman()).Base(path).Props([CompetitionConstants.SeasonName]),
+            cancellationToken);
+        var stagesTask = bridge.GetListAsync<BridgeLiveTableStageDto>(
+            ForMen(BridgeQuery.FromHuman())
+                .List($"{path}.{CompetitionConstants.CurrentLiveTableStages}")
+                .Props(CompetitionConstants.LiveTableStageProperties),
+            cancellationToken,
+            gapsExpected: true);
+
+        await Task.WhenAll(seasonTask, stagesTask);
+
+        var candidates = ExtractStageCoordinates((await stagesTask).Items);
+
+        if (candidates.Count == 0)
+        {
+            return null;
+        }
+
+        var stageInfos = await Task.WhenAll(candidates.Select(candidate =>
+            bridge.GetRecordAsync<BridgeCompetitionStageDto>(
+                OnStage(candidate.Main, candidate.Sub, candidate.SubSub, candidate.Year)
+                    .Base($"{path}.{CompetitionConstants.Stage}")
+                    .Props(CompetitionConstants.StageInfoProperties),
+                cancellationToken)));
+
+        var chosenIndex = Array.FindIndex(stageInfos, info => info.Values.IsLeagueStage == true);
+
+        if (chosenIndex < 0)
+        {
+            return null;
+        }
+
+        var chosen = candidates[chosenIndex];
+        var chosenInfo = stageInfos[chosenIndex].Values;
+        var stagePath = $"{path}.{CompetitionConstants.Stage}";
+
+        // Read the primary table first so the game binds the stage before the optional splits and zones are requested.
+        var rowDtos = await LeagueTableRowsAsync(path, stagePath, chosen, gapsExpected: true, cancellationToken);
+
+        if (rowDtos.Any(row => row.TeamId is null || row.Position is null))
+        {
+            rowDtos = await LeagueTableRowsAsync(path, stagePath, chosen, gapsExpected: false, cancellationToken);
+        }
+
+        var combinedTask = bridge.GetListAsync<BridgeLeagueCombinedRowDto>(
+            OnStage(chosen.Main, chosen.Sub, chosen.SubSub, chosen.Year)
+                .List($"{stagePath}.{CompetitionConstants.LeagueCombinedTable}")
+                .Props(CompetitionConstants.LeagueCombinedRowProperties),
+            cancellationToken,
+            gapsExpected: true);
+        var zonesTask = bridge.GetListAsync<BridgeLeagueColorGroupDto>(
+            OnStage(chosen.Main, chosen.Sub, chosen.SubSub, chosen.Year)
+                .List($"{stagePath}.{CompetitionConstants.LeagueTableColorGroups}")
+                .Props(CompetitionConstants.LeagueColorGroupProperties),
+            cancellationToken,
+            gapsExpected: true);
+
+        await Task.WhenAll(combinedTask, zonesTask);
+
+        var zones = (await zonesTask).Items
+            .Select(item => item.Values.Adapt<LeagueZone>())
+            .Where(zone => zone.Id > 0 && !string.IsNullOrWhiteSpace(zone.Label))
+            .DistinctBy(zone => zone.Id)
+            .OrderBy(zone => zone.Id)
+            .ToList();
+
+        var zoneLabels = zones.ToDictionary(zone => zone.Id, zone => zone.Label);
+        var combinedByTeamId = (await combinedTask).Items
+            .Select(item => item.Values)
+            .Where(row => row.TeamId is > 0)
+            .GroupBy(row => row.TeamId!.Value)
+            .ToDictionary(group => group.Key, group => group.First());
+
+        var rows = new List<LeagueTableRow>();
+
+        foreach (var dto in rowDtos)
+        {
+            if (dto.TeamId is not > 0 || dto.Position is not > 0)
+            {
+                continue;
+            }
+
+            var row = dto.Adapt<LeagueTableRow>();
+
+            if (combinedByTeamId.TryGetValue(row.TeamId, out var split))
+            {
+                split.Adapt(row);
+            }
+
+            if (row.ZoneId is { } zoneId && zoneLabels.TryGetValue(zoneId, out var label))
+            {
+                row.Zone = label;
+            }
+
+            rows.Add(row);
+        }
+
+        var season = (await seasonTask).Values.SeasonName;
+
+        return new LeagueTable
+        {
+            Season = string.IsNullOrWhiteSpace(season) ? null : season,
+            Stage = TextOrNull(chosenInfo.StageName) ?? TextOrNull(chosen.FallbackName),
+            Zones = zones,
+            Rows = rows
+                .OrderBy(row => row.Position)
+                .ThenBy(row => row.Team, StringComparer.CurrentCulture)
+                .ToList()
+        };
+    }
+
+    private async Task<List<BridgeLeagueTableRowDto>> LeagueTableRowsAsync(
+        string competitionPath,
+        string stagePath,
+        (long Main, long Sub, long SubSub, long Year, string? FallbackName) stage,
+        bool gapsExpected,
+        CancellationToken cancellationToken)
+    {
+        var list = await bridge.GetListAsync<BridgeLeagueTableRowDto>(
+            OnStage(stage.Main, stage.Sub, stage.SubSub, stage.Year)
+                .Context(CompetitionConstants.LeagueTableTypeContext, CompetitionConstants.OverallLeagueTable)
+                .Ref(CompetitionConstants.CompetitionContext, competitionPath)
+                .List($"{stagePath}.{CompetitionConstants.LeagueTable}")
+                .Props(CompetitionConstants.LeagueTableRowProperties),
+            cancellationToken,
+            gapsExpected);
+
+        return list.Items.Select(item => item.Values).ToList();
+    }
+
+    public async Task<CupBracket?> GetCupBracketAsync(
+        int competitionId, string? round = null, bool includeEarlyRounds = false, CancellationToken cancellationToken = default)
+    {
+        var path = await PathAsync(competitionId, cancellationToken);
+        var metaTask = bridge.GetRecordAsync<BridgeCompetitionSeasonDto>(
+            ForMen(BridgeQuery.FromHuman()).Base(path).Props([GameConstants.Name, CompetitionConstants.SeasonName]),
+            cancellationToken);
+        var liveStagesTask = bridge.GetListAsync<BridgeLiveTableStageDto>(
+            ForMen(BridgeQuery.FromHuman())
+                .List($"{path}.{CompetitionConstants.CurrentLiveTableStages}")
+                .Props(CompetitionConstants.LiveTableStageProperties),
+            cancellationToken,
+            gapsExpected: true);
+
+        await Task.WhenAll(metaTask, liveStagesTask);
+
+        var meta = (await metaTask).Values;
+        var competitionName = TextOrNull(meta.Name);
+        var cupStages = await ResolveCupStagesAsync(path, competitionName, (await liveStagesTask).Items, cancellationToken);
+
+        if (cupStages.Count == 0)
+        {
+            return null;
+        }
+
+        var loadIndices = SelectRoundsToLoad(cupStages, round, includeEarlyRounds);
+        var stagePath = $"{path}.{CompetitionConstants.Stage}";
+
+        var loadedTies = new Dictionary<int, List<CupTie>>();
+        var tieTasks = loadIndices.Select(async index =>
+        {
+            var stage = cupStages[index];
+            var tieDtos = await CupTieRowsAsync(stagePath, stage, gapsExpected: true, cancellationToken);
+
+            if (tieDtos.Any(tie => tie.HomeTeamId is null && tie.AwayTeamId is null))
+            {
+                tieDtos = await CupTieRowsAsync(stagePath, stage, gapsExpected: false, cancellationToken);
+            }
+
+            var ties = tieDtos
+                .Where(tie => tie.HomeTeamId is > 0 || tie.AwayTeamId is > 0 || !string.IsNullOrWhiteSpace(tie.HomeTeamName) || !string.IsNullOrWhiteSpace(tie.AwayTeamName))
+                .Select(tie => tie.Adapt<CupTie>())
+                .ToList();
+
+            return (Index: index, Ties: ties);
+        }).ToList();
+
+        foreach (var (index, ties) in await Task.WhenAll(tieTasks))
+        {
+            loadedTies[index] = ties;
+        }
+
+        var rounds = new List<CupRound>(cupStages.Count);
+
+        for (var index = 0; index < cupStages.Count; index++)
+        {
+            var stage = cupStages[index];
+            var tiesLoaded = stage.TieCount == 0 || loadedTies.ContainsKey(index);
+
+            rounds.Add(new CupRound
+            {
+                Name = stage.Name,
+                TieCount = stage.TieCount,
+                DrawDate = TextOrNull(stage.Info.DrawDateString),
+                TiesLoaded = tiesLoaded,
+                Ties = loadedTies.TryGetValue(index, out var ties) ? ties : []
+            });
+        }
+
+        return new CupBracket
+        {
+            Season = TextOrNull(meta.SeasonName),
+            Rounds = rounds
+        };
+    }
+
+    private async Task<List<(long Main, long Sub, long SubSub, long Year, string Name, int TieCount, BridgeCupStageDto Info)>> ResolveCupStagesAsync(
+        string path,
+        string? competitionName,
+        List<BridgeRecordDto<BridgeLiveTableStageDto>> liveStageItems,
+        CancellationToken cancellationToken)
+    {
+        var candidates = ExtractStageCoordinates(liveStageItems);
+        var stagePath = $"{path}.{CompetitionConstants.Stage}";
+
+        if (candidates.Count > 0)
+        {
+            var infos = await Task.WhenAll(candidates.Select(candidate =>
+                bridge.GetRecordAsync<BridgeCupStageDto>(
+                    OnStage(candidate.Main, candidate.Sub, candidate.SubSub, candidate.Year)
+                        .Base(stagePath)
+                        .Props(CompetitionConstants.CupStageInfoProperties),
+                    cancellationToken)));
+
+            var stages = new List<(long Main, long Sub, long SubSub, long Year, string Name, int TieCount, BridgeCupStageDto Info)>();
+
+            for (var index = 0; index < candidates.Count; index++)
+            {
+                var info = infos[index].Values;
+
+                if (info.IsCupStage != true)
+                {
+                    continue;
+                }
+
+                var candidate = candidates[index];
+                var roundName = TextOrNull(info.StageName) ?? TextOrNull(candidate.FallbackName) ?? competitionName ?? string.Empty;
+                stages.Add((candidate.Main, candidate.Sub, candidate.SubSub, candidate.Year, roundName, info.CupTieCount ?? 0, info));
+            }
+
+            return stages;
+        }
+
+        // Some domestic cups (e.g. EFL Cup / Carabao Cup) leave CurrentLiveTableStages empty; derive the stage
+        // indexes from CurrentStages and walk SubStageIndex from 0 until the competition wraps around.
+        var currentStages = await bridge.GetListAsync<BridgeCupStageDto>(
+            ForMen(BridgeQuery.FromHuman()).List($"{path}.{CompetitionConstants.CurrentStages}").Props([CompetitionConstants.StageName]),
+            cancellationToken,
+            gapsExpected: true);
+
+        var roots = new Dictionary<(long Main, long SubSub), long>();
+
+        foreach (var item in currentStages.Items)
+        {
+            var ids = item.Source?.Ids;
+
+            if (ids is null || !TryGetId(ids, CompetitionConstants.MainStageIdKey, out var main))
+            {
+                continue;
+            }
+
+            var currentSub = TryGetId(ids, CompetitionConstants.SubStageIdKey, out var parsedSub) ? parsedSub : 0;
+            var subSub = TryGetId(ids, CompetitionConstants.SubSubStageIdKey, out var parsedSubSub)
+                ? parsedSubSub
+                : CompetitionConstants.DefaultSubStageIndex;
+
+            if (roots.TryGetValue((main, subSub), out var existingSub))
+            {
+                if (currentSub > existingSub)
+                {
+                    roots[(main, subSub)] = currentSub;
+                }
+            }
+            else
+            {
+                roots[(main, subSub)] = currentSub;
+            }
+        }
+
+        var fallbackStages = new List<(long Main, long Sub, long SubSub, long Year, string Name, int TieCount, BridgeCupStageDto Info)>();
+
+        foreach (var ((main, subSub), currentSub) in roots)
+        {
+            var maxSub = Math.Min(Math.Max((int)currentSub + 2, 8), CompetitionConstants.MaxFallbackCupRounds - 1);
+            var probed = await Task.WhenAll(Enumerable.Range(0, maxSub + 1).Select(sub =>
+                bridge.GetRecordAsync<BridgeCupStageDto>(
+                    OnStage(main, sub, subSub, CompetitionConstants.CurrentYear)
+                        .Base(stagePath)
+                        .Props(CompetitionConstants.CupStageInfoProperties),
+                    cancellationToken)));
+
+            for (var sub = 0; sub <= maxSub; sub++)
+            {
+                var info = probed[sub].Values;
+
+                if (info.IsCupStage != true || string.IsNullOrWhiteSpace(info.StageName))
+                {
+                    break;
+                }
+
+                if (sub > 0 && competitionName is not null && string.Equals(info.StageName, competitionName, StringComparison.OrdinalIgnoreCase))
+                {
+                    break;
+                }
+
+                fallbackStages.Add((main, sub, subSub, CompetitionConstants.CurrentYear, info.StageName, info.CupTieCount ?? 0, info));
+            }
+        }
+
+        return fallbackStages;
+    }
+
+    private static List<int> SelectRoundsToLoad(
+        List<(long Main, long Sub, long SubSub, long Year, string Name, int TieCount, BridgeCupStageDto Info)> stages,
+        string? round,
+        bool includeEarlyRounds)
+    {
+        if (!string.IsNullOrWhiteSpace(round))
+        {
+            var target = round.Trim();
+            var compare = CultureInfo.InvariantCulture.CompareInfo;
+            const CompareOptions options = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
+
+            var exact = Enumerable.Range(0, stages.Count)
+                .Where(index => compare.Compare(stages[index].Name.Trim(), target, options) == 0)
+                .ToList();
+            var matched = exact.Count > 0
+                ? exact
+                : Enumerable.Range(0, stages.Count)
+                    .Where(index => compare.IndexOf(stages[index].Name, target, options) >= 0)
+                    .ToList();
+
+            return matched.Where(index => stages[index].TieCount > 0).ToList();
+        }
+
+        var latestDrawnIndex = stages.FindLastIndex(stage => stage.TieCount > 0);
+        var selected = new List<int>();
+
+        for (var index = 0; index < stages.Count; index++)
+        {
+            var stage = stages[index];
+
+            if (stage.TieCount > 0 && (includeEarlyRounds || index >= latestDrawnIndex || stage.TieCount <= CompetitionConstants.AutoLoadMaxTies))
+            {
+                selected.Add(index);
+            }
+        }
+
+        return selected;
+    }
+
+    private async Task<List<BridgeCupTieDto>> CupTieRowsAsync(
+        string stagePath,
+        (long Main, long Sub, long SubSub, long Year, string Name, int TieCount, BridgeCupStageDto Info) stage,
+        bool gapsExpected,
+        CancellationToken cancellationToken)
+    {
+        var list = await bridge.GetListAsync<BridgeCupTieDto>(
+            OnStage(stage.Main, stage.Sub, stage.SubSub, stage.Year)
+                .List($"{stagePath}.{CompetitionConstants.CupTies}")
+                .Props(CompetitionConstants.CupTieProperties),
+            cancellationToken,
+            gapsExpected);
+
+        return list.Items.Select(item => item.Values).ToList();
+    }
+
+    private static List<(long Main, long Sub, long SubSub, long Year, string? FallbackName)> ExtractStageCoordinates(
+        IEnumerable<BridgeRecordDto<BridgeLiveTableStageDto>> items)
+    {
+        var stages = new List<(long Main, long Sub, long SubSub, long Year, string? FallbackName)>();
+        var seen = new HashSet<(long, long, long, long)>();
+
+        foreach (var item in items)
+        {
+            var ids = item.Values.Stage?.Ids;
+
+            if (ids is null || !TryGetId(ids, CompetitionConstants.MainStageIdKey, out var main))
+            {
+                continue;
+            }
+
+            var sub = TryGetId(ids, CompetitionConstants.SubStageIdKey, out var parsedSub)
+                ? parsedSub
+                : CompetitionConstants.DefaultSubStageIndex;
+            var subSub = TryGetId(ids, CompetitionConstants.SubSubStageIdKey, out var parsedSubSub)
+                ? parsedSubSub
+                : CompetitionConstants.DefaultSubStageIndex;
+            var year = TryGetId(ids, CompetitionConstants.YearIdKey, out var parsedYear)
+                ? parsedYear
+                : CompetitionConstants.CurrentYear;
+
+            if (seen.Add((main, sub, subSub, year)))
+            {
+                stages.Add((main, sub, subSub, year, item.Values.Name));
+            }
+        }
+
+        return stages;
+    }
+
+    private static bool TryGetId(Dictionary<string, JsonElement> ids, string key, out long value)
+    {
+        if (ids.TryGetValue(key, out var element) && element.ValueKind == JsonValueKind.Number && element.TryGetInt64(out value))
+        {
+            return true;
+        }
+
+        value = 0;
+        return false;
+    }
+
+    private static BridgeQuery OnStage(long main, long sub, long subSub, long year)
+    {
+        return ForMen(BridgeQuery.FromHuman())
+            .Context(CompetitionConstants.MainStageIndexContext, main)
+            .Context(CompetitionConstants.SubStageIndexContext, sub)
+            .Context(CompetitionConstants.SubSubStageIndexContext, subSub)
+            .Context(CompetitionConstants.YearContext, year);
+    }
+
+    private static string? TextOrNull(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ? null : value;
     }
 
     // A team's players with their contracts, read with the user's manager and team as contexts as the game's screens

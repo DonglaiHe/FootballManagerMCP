@@ -42,6 +42,34 @@ public class CompetitionsController(ICompetitionsService competitionsService) : 
     }
 
     /// <summary>
+    /// The standings of the user's league, or another named competition's league or league-phase stage, read live from
+    /// the running game.
+    /// </summary>
+    [HttpGet("table")]
+    public async Task<Results<Ok<LeagueTableResponse>, BadRequest, NotFound, ProblemHttpResult>> GetLeagueTableAsync(
+        [FromQuery] string? competition = null,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await competitionsService.GetLeagueTableAsync(competition, cancellationToken);
+        return result.ToGetResult<LeagueTable, LeagueTableResponse>(table => table.Adapt<LeagueTableResponse>());
+    }
+
+    /// <summary>
+    /// The knockout rounds and ties of a cup competition (or a continental competition's knockout phase), read live
+    /// from the running game.
+    /// </summary>
+    [HttpGet("bracket")]
+    public async Task<Results<Ok<CupBracketResponse>, BadRequest, NotFound, ProblemHttpResult>> GetCupBracketAsync(
+        [FromQuery] string? competition = null,
+        [FromQuery] string? round = null,
+        [FromQuery] bool includeEarlyRounds = false,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await competitionsService.GetCupBracketAsync(competition, round, includeEarlyRounds, cancellationToken);
+        return result.ToGetResult<CupBracket, CupBracketResponse>(bracket => bracket.Adapt<CupBracketResponse>());
+    }
+
+    /// <summary>
     /// The players of a competition's teams (the user's own left out) whose contract ends within some months of the
     /// game's date, read squad by squad, team by team, each with his contract. Each player listed can then be
     /// shortlisted or scouted.

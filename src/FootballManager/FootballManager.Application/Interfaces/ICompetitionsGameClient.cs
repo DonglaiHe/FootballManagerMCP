@@ -38,4 +38,13 @@ public interface ICompetitionsGameClient
 
     /// <summary>The game's date, or null when the game doesn't give it.</summary>
     Task<DateOnly?> GetTodayAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>The competition's league standings (or league-phase standings), or null when the competition has no league stage.</summary>
+    Task<LeagueTable?> GetLeagueTableAsync(int competitionId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The competition's knockout cup rounds and ties, or null when the competition has no knockout stages.
+    /// </summary>
+    Task<CupBracket?> GetCupBracketAsync(
+        int competitionId, string? round = null, bool includeEarlyRounds = false, CancellationToken cancellationToken = default);
 }

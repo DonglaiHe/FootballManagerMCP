@@ -17,11 +17,20 @@ public interface ICompetitionsService
     Task<Result<CompetitionPlayerStats>> GetPlayerStatsAsync(CompetitionStatsQuery query, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// The players of the competition's teams (the user's own left out) whose contract ends within
-    /// <paramref name="withinMonths"/> months of the game's date. The user's league unless another is named.
+    /// The players of the competition's teams (the user's own left out) whose contract ends within some months of the
+    /// game's date, read squad by squad, team by team, each with his contract.
     /// </summary>
     Task<Result<ExpiringContracts>> GetExpiringContractsAsync(
         string? competition, int withinMonths, CancellationToken cancellationToken = default);
+
+    /// <summary>The standings of the user's league, or another named competition's league or league-phase stage.</summary>
+    Task<Result<LeagueTable>> GetLeagueTableAsync(string? competition = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// The knockout rounds and ties of a cup competition (or a continental competition's knockout phase).
+    /// </summary>
+    Task<Result<CupBracket>> GetCupBracketAsync(
+        string? competition, string? round = null, bool includeEarlyRounds = false, CancellationToken cancellationToken = default);
 }
 
 // A competition's stats screen ranks its players one stat at a time, keeping the best 100 of each. The stat players are
@@ -129,6 +138,108 @@ public class CompetitionsService(ICompetitionsGameClient gameClient) : ICompetit
         catch (GameUnavailableException exception)
         {
             return Result.Fail<ExpiringContracts>(new GameUnavailableError(exception.Message));
+        }
+    }
+
+    public async Task<Result<LeagueTable>> GetLeagueTableAsync(
+        string? competition = null, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var found = await ResolveAsync(competition, cancellationToken);
+
+            if (found.IsFailed)
+            {
+                return found.ToResult<LeagueTable>();
+            }
+
+            var tableTask = gameClient.GetLeagueTableAsync(found.Value.Id, cancellationToken);
+            var userTeamTask = gameClient.GetUserTeamIdAsync(cancellationToken);
+            await Task.WhenAll(tableTask, userTeamTask);
+
+            if (await tableTask is not { } table)
+            {
+                return Result.Fail<LeagueTable>(
+                    new ValidationError("competition", [$"'{found.Value.Name}' has no league table stage."]));
+            }
+
+            var userTeam = await userTeamTask;
+            table.Competition = found.Value;
+
+            foreach (var row in table.Rows)
+            {
+                row.IsUserTeam = userTeam is not null && row.TeamId == userTeam;
+            }
+
+            return Result.Ok(table);
+        }
+        catch (GameUnavailableException exception)
+        {
+            return Result.Fail<LeagueTable>(new GameUnavailableError(exception.Message));
+        }
+    }
+
+    public async Task<Result<CupBracket>> GetCupBracketAsync(
+        string? competition, string? round = null, bool includeEarlyRounds = false, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(competition))
+        {
+            return Result.Fail<CupBracket>(
+                new ValidationError("competition", ["Name a cup competition or pass its FM id from get_competitions."]));
+        }
+
+        try
+        {
+            var found = await ResolveAsync(competition, cancellationToken);
+
+            if (found.IsFailed)
+            {
+                return found.ToResult<CupBracket>();
+            }
+
+            var bracketTask = gameClient.GetCupBracketAsync(found.Value.Id, round, includeEarlyRounds, cancellationToken);
+            var userTeamTask = gameClient.GetUserTeamIdAsync(cancellationToken);
+            await Task.WhenAll(bracketTask, userTeamTask);
+
+            if (await bracketTask is not { } bracket)
+            {
+                return Result.Fail<CupBracket>(
+                    new ValidationError("competition", [$"'{found.Value.Name}' has no knockout cup stages."]));
+            }
+
+            if (!string.IsNullOrWhiteSpace(round))
+            {
+                var wanted = GameNames.Normalise(round);
+                var exact = bracket.Rounds.Where(r => GameNames.Normalise(r.Name) == wanted).ToList();
+                var matched = exact.Count > 0
+                    ? exact
+                    : bracket.Rounds.Where(r => GameNames.Normalise(r.Name).Contains(wanted)).ToList();
+
+                if (matched.Count == 0)
+                {
+                    return Result.Fail<CupBracket>(new ValidationError("round",
+                        [$"No round called '{round}' in '{found.Value.Name}'. Available rounds: {string.Join(", ", bracket.Rounds.Select(r => r.Name))}."]));
+                }
+
+                bracket.Rounds = matched;
+            }
+
+            var userTeam = await userTeamTask;
+            bracket.Competition = found.Value;
+
+            foreach (var cupRound in bracket.Rounds)
+            {
+                foreach (var tie in cupRound.Ties)
+                {
+                    tie.InvolvesUserTeam = userTeam is not null && (tie.HomeTeamId == userTeam || tie.AwayTeamId == userTeam);
+                }
+            }
+
+            return Result.Ok(bracket);
+        }
+        catch (GameUnavailableException exception)
+        {
+            return Result.Fail<CupBracket>(new GameUnavailableError(exception.Message));
         }
     }
 
@@ -289,6 +400,8 @@ public class CompetitionsService(ICompetitionsGameClient gameClient) : ICompetit
 
     private static string Describe(IEnumerable<CompetitionInfo> competitions)
     {
-        return string.Join(", ", competitions.Select(c => $"{c.Name} ({c.Nation}, reputation {c.Reputation}, id {c.Id})"));
+        return string.Join(", ", competitions.Select(c => string.IsNullOrWhiteSpace(c.Nation)
+            ? $"{c.Name} (reputation {c.Reputation}, id {c.Id})"
+            : $"{c.Name} ({c.Nation}, reputation {c.Reputation}, id {c.Id})"));
     }
 }

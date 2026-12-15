@@ -200,6 +200,166 @@ public class CompetitionsServiceTests
         Assert.True(result.HasError<GameUnavailableError>());
     }
 
+    [Fact]
+    public async Task League_table_defaults_to_the_users_league_and_marks_the_users_team()
+    {
+        _game.GetLeagueTableAsync(SouthId, Arg.Any<CancellationToken>()).Returns(new LeagueTable
+        {
+            Season = "2028/29",
+            Stage = "League Table",
+            Rows =
+            [
+                new LeagueTableRow { Position = 1, TeamId = UserTeam, Team = "My Club", Points = 30 },
+                new LeagueTableRow { Position = 2, TeamId = OtherTeam, Team = "Other Club", Points = 25 }
+            ]
+        });
+
+        var result = await _competitions.GetLeagueTableAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(SouthId, result.Value.Competition.Id);
+        await _game.DidNotReceiveWithAnyArgs().GetCompetitionsAsync(default);
+        Assert.True(result.Value.Rows[0].IsUserTeam);
+        Assert.False(result.Value.Rows[1].IsUserTeam);
+    }
+
+    [Theory]
+    [InlineData("north")]
+    [InlineData("29236869")]
+    public async Task League_table_resolves_another_competition_by_name_or_id(string competition)
+    {
+        _game.GetLeagueTableAsync(NorthId, Arg.Any<CancellationToken>()).Returns(new LeagueTable
+        {
+            Rows = [new LeagueTableRow { Position = 1, TeamId = OtherTeam, Team = "North Leader", Points = 12 }]
+        });
+
+        var result = await _competitions.GetLeagueTableAsync(competition);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(NorthId, result.Value.Competition.Id);
+    }
+
+    [Fact]
+    public async Task A_competition_without_a_league_stage_returns_validation_error()
+    {
+        _game.GetLeagueTableAsync(NorthId, Arg.Any<CancellationToken>()).Returns((LeagueTable?)null);
+
+        var result = await _competitions.GetLeagueTableAsync("north");
+
+        Assert.True(result.IsFailed);
+        Assert.True(result.HasError<ValidationError>());
+    }
+
+    [Fact]
+    public async Task An_unknown_competition_for_league_table_returns_validation_error()
+    {
+        var result = await _competitions.GetLeagueTableAsync("NonExistentLeague");
+
+        Assert.True(result.IsFailed);
+        Assert.True(result.HasError<ValidationError>());
+        await _game.DidNotReceiveWithAnyArgs().GetLeagueTableAsync(default);
+    }
+
+    [Fact]
+    public async Task League_table_reports_when_the_game_cant_be_reached()
+    {
+        _game.GetUserLeagueAsync(Arg.Any<CancellationToken>()).ThrowsAsync(new GameUnavailableException("Football Manager isn't running."));
+
+        var result = await _competitions.GetLeagueTableAsync();
+
+        Assert.True(result.HasError<GameUnavailableError>());
+    }
+
+    [Fact]
+    public async Task Cup_bracket_requires_a_competition_name_or_id()
+    {
+        var result = await _competitions.GetCupBracketAsync(null);
+
+        Assert.True(result.IsFailed);
+        Assert.True(result.HasError<ValidationError>());
+        await _game.DidNotReceiveWithAnyArgs().GetCompetitionsAsync(default);
+    }
+
+    [Fact]
+    public async Task Cup_bracket_resolves_cup_marks_user_ties_and_filters_by_round()
+    {
+        _game.GetCupBracketAsync(NorthId, "semi", false, Arg.Any<CancellationToken>()).Returns(new CupBracket
+        {
+            Season = "2028/29",
+            Rounds =
+            [
+                new CupRound
+                {
+                    Name = "Quarter Final",
+                    TieCount = 1,
+                    TiesLoaded = true,
+                    Ties = [new CupTie { HomeTeamId = OtherTeam, HomeTeam = "Other", AwayTeamId = 99, AwayTeam = "Third" }]
+                },
+                new CupRound
+                {
+                    Name = "Semi Final",
+                    TieCount = 2,
+                    TiesLoaded = true,
+                    Ties =
+                    [
+                        new CupTie { HomeTeamId = OtherTeam, HomeTeam = "Other", AwayTeamId = UserTeam, AwayTeam = "Mine" },
+                        new CupTie { HomeTeamId = 50, HomeTeam = "Alpha", AwayTeamId = 60, AwayTeam = "Beta" }
+                    ]
+                }
+            ]
+        });
+
+        var result = await _competitions.GetCupBracketAsync("north", "semi");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(NorthId, result.Value.Competition.Id);
+        var round = Assert.Single(result.Value.Rounds);
+        Assert.Equal("Semi Final", round.Name);
+        Assert.True(round.Ties[0].InvolvesUserTeam);
+        Assert.False(round.Ties[1].InvolvesUserTeam);
+    }
+
+    [Fact]
+    public async Task Cup_bracket_unknown_round_lists_available_rounds()
+    {
+        _game.GetCupBracketAsync(NorthId, "Final", false, Arg.Any<CancellationToken>()).Returns(new CupBracket
+        {
+            Rounds =
+            [
+                new CupRound { Name = "Third Round" },
+                new CupRound { Name = "Fourth Round" }
+            ]
+        });
+
+        var result = await _competitions.GetCupBracketAsync("north", "Final");
+
+        Assert.True(result.IsFailed);
+        var error = Assert.IsType<ValidationError>(result.Errors[0]);
+        Assert.Contains("Third Round", error.ErrorMessages.Single());
+        Assert.Contains("Fourth Round", error.ErrorMessages.Single());
+    }
+
+    [Fact]
+    public async Task Cup_bracket_rejects_competitions_without_knockout_stages()
+    {
+        _game.GetCupBracketAsync(NorthId, null, false, Arg.Any<CancellationToken>()).Returns((CupBracket?)null);
+
+        var result = await _competitions.GetCupBracketAsync("north");
+
+        Assert.True(result.IsFailed);
+        Assert.True(result.HasError<ValidationError>());
+    }
+
+    [Fact]
+    public async Task Cup_bracket_reports_when_the_game_cant_be_reached()
+    {
+        _game.GetCompetitionsAsync(Arg.Any<CancellationToken>()).ThrowsAsync(new GameUnavailableException("Football Manager isn't running."));
+
+        var result = await _competitions.GetCupBracketAsync("north");
+
+        Assert.True(result.HasError<GameUnavailableError>());
+    }
+
     private static CompetitionStatsQuery Query(
         List<CompetitionStat>? stats = null,
         CompetitionStat? sortBy = null,

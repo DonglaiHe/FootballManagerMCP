@@ -195,6 +195,26 @@ public class MappingConfig
         config.NewConfig<ContractedPlayer, ContractedPlayerResponse>()
             .Map(dest => dest.PlayerId, src => src.Id)
             .Map(dest => dest.PositionCodes, src => src.Positions);
+
+        config.NewConfig<LeagueTable, LeagueTableResponse>()
+            .Map(dest => dest.TeamCount, src => src.Rows.Count)
+            .Map(dest => dest.Zones, src => src.Zones.Count > 0 ? src.Zones : null);
+
+        config.NewConfig<LeagueTableRow, LeagueTableRowResponse>()
+            .Map(dest => dest.IsUserTeam, src => src.IsUserTeam ? true : (bool?)null);
+
+        config.NewConfig<LeagueTableSplit, LeagueTableSplitResponse>();
+        config.NewConfig<LeagueZone, LeagueZoneResponse>();
+
+        config.NewConfig<CupBracket, CupBracketResponse>()
+            .Map(dest => dest.RoundCount, src => src.Rounds.Count);
+
+        config.NewConfig<CupRound, CupRoundResponse>()
+            .Map(dest => dest.Ties, src => src.TiesLoaded && src.Ties.Count > 0 ? src.Ties : null);
+
+        config.NewConfig<CupTie, CupTieResponse>()
+            .Map(dest => dest.InvolvesUserTeam, src => src.InvolvesUserTeam ? true : (bool?)null)
+            .Map(dest => dest.DecidedBy, src => src.DecidedBy == null ? null : src.DecidedBy.Value.ToString());
     }
 
     // A message's flags are left out when false, except whether it's been read.

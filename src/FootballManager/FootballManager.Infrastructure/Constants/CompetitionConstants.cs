@@ -85,6 +85,147 @@ internal static class CompetitionConstants
     // The game's date, on the game root.
     public const string Today = "CurrentGameDate";
 
+    // Active competitions the user's club is playing in (domestic league, domestic cups, and continental competitions).
+    public const string CurrentComps = TeamConstants.OwnTeam + ".CurrentComps";
+
+    public static readonly string[] CurrentCompetitionProperties =
+    [
+        GameConstants.UniqueId, GameConstants.Name, Reputation, NationName
+    ];
+
+    // A competition's league table or league-phase standings. CurrentLiveTableStages lists every stage; reading Stage
+    // with those index contexts resolves whether it is a league table stage and reads its rows, home/away splits, and bands.
+    public const string SeasonName = "SeasonName";
+    public const string CurrentLiveTableStages = "CurrentLiveTableStages";
+    public const string CurrentStages = "CurrentStages";
+    public const string LiveTableStageName = "RowData.Name";
+    public const string LiveTableStageRef = "RowData.Stage";
+
+    public static readonly string[] LiveTableStageProperties =
+    [
+        LiveTableStageName, LiveTableStageRef
+    ];
+
+    public const string Stage = "Stage";
+    public const string StageName = "StageName";
+    public const string IsLeagueStage = "IsLeagueStage";
+    public const string IsCupStage = "IsCupStage";
+    public const string CupTieCount = "CupTieCount";
+    public const string DrawDateString = "DrawDateString";
+
+    public static readonly string[] StageInfoProperties =
+    [
+        StageName, IsLeagueStage, IsCupStage
+    ];
+
+    public static readonly string[] CupStageInfoProperties =
+    [
+        StageName, IsLeagueStage, IsCupStage, CupTieCount, DrawDateString
+    ];
+
+    public const string CompetitionContext = "Competition";
+    public const string MainStageIndexContext = "MainStageIndex";
+    public const string SubStageIndexContext = "SubStageIndex";
+    public const string SubSubStageIndexContext = "SubSubStageIndex";
+    public const string YearContext = "Year";
+    public const string LeagueTableTypeContext = "LeagueTableType";
+    public const int OverallLeagueTable = 0;
+    public const int CurrentYear = 0;
+    public const int DefaultSubStageIndex = -1;
+
+    // Keys inside RowData.Stage.ids for a CompetitionStage reference.
+    public const string MainStageIdKey = "#1835955060";
+    public const string SubStageIdKey = "#1935831924";
+    public const string SubSubStageIdKey = "#1936946036";
+    public const string YearIdKey = "Year";
+
+    public const string LeagueTable = "LeagueTable";
+    public const string LeagueCombinedTable = "LeagueCombinedTable";
+    public const string LeagueTableColorGroups = "LeagueTableColorGroups";
+
+    public const string TableTeamId = "Team." + GameConstants.UniqueId;
+    public const string TableTeamName = "Team." + GameConstants.Name;
+    public const string TableTeamForm = "Team.RecentFormValues";
+    public const string TablePosition = "TablePosition";
+    public const string LeagueGamesPlayed = "LeagueGamesPlayed";
+    public const string LeagueGamesWon = "LeagueGamesWon";
+    public const string LeagueGamesDrawn = "LeagueGamesDrawn";
+    public const string LeagueGamesLost = "LeagueGamesLost";
+    public const string LeagueGoalsFor = "LeagueGoalsFor";
+    public const string LeagueGoalsAgainst = "LeagueGoalsAgainst";
+    public const string LeagueGoalDifference = "LeagueGoalDifference";
+    public const string LeaguePoints = "LeaguePoints";
+    public const string LeagueTableColorGroupId = "LeagueTableColorGroupId";
+    public const string LeagueFate = "LeagueFate";
+
+    public static readonly string[] LeagueTableRowProperties =
+    [
+        TableTeamId, TableTeamName, TableTeamForm, TablePosition, LeagueGamesPlayed, LeagueGamesWon,
+        LeagueGamesDrawn, LeagueGamesLost, LeagueGoalsFor, LeagueGoalsAgainst, LeagueGoalDifference, LeaguePoints,
+        LeagueTableColorGroupId, LeagueFate
+    ];
+
+    public const string HomeLeagueGamesWon = "HomeLeagueGamesWon";
+    public const string HomeLeagueGamesDrawn = "HomeLeagueGamesDrawn";
+    public const string HomeLeagueGamesLost = "HomeLeagueGamesLost";
+    public const string HomeLeagueGoalsFor = "HomeLeagueGoalsFor";
+    public const string HomeLeagueGoalsAgainst = "HomeLeagueGoalsAgainst";
+    public const string AwayLeagueGamesWon = "AwayLeagueGamesWon";
+    public const string AwayLeagueGamesDrawn = "AwayLeagueGamesDrawn";
+    public const string AwayLeagueGamesLost = "AwayLeagueGamesLost";
+    public const string AwayLeagueGoalsFor = "AwayLeagueGoalsFor";
+    public const string AwayLeagueGoalsAgainst = "AwayLeagueGoalsAgainst";
+
+    public static readonly string[] LeagueCombinedRowProperties =
+    [
+        TableTeamId, HomeLeagueGamesWon, HomeLeagueGamesDrawn, HomeLeagueGamesLost, HomeLeagueGoalsFor,
+        HomeLeagueGoalsAgainst, AwayLeagueGamesWon, AwayLeagueGamesDrawn, AwayLeagueGamesLost, AwayLeagueGoalsFor,
+        AwayLeagueGoalsAgainst
+    ];
+
+    public const string ColorGroupShortName = "ShortName";
+
+    public static readonly string[] LeagueColorGroupProperties =
+    [
+        LeagueTableColorGroupId, ColorGroupShortName
+    ];
+
+    // Team.RecentFormValues encodes each match in chronological order: 0 loss, 1 scoreless draw, 2 score draw, 3 win.
+    public const int FormLoss = 0;
+    public const int FormScorelessDraw = 1;
+    public const int FormScoreDraw = 2;
+    public const int FormWin = 3;
+
+    // A knockout round's CupTies and result codes (integers only, independent of game language).
+    public const string CupTies = "CupTies";
+    public const string TieHomeTeamId = "HomeTeam.Team." + GameConstants.UniqueId;
+    public const string TieHomeTeamName = "HomeTeam.Team." + GameConstants.Name;
+    public const string TieAwayTeamId = "AwayTeam.Team." + GameConstants.UniqueId;
+    public const string TieAwayTeamName = "AwayTeam.Team." + GameConstants.Name;
+    public const string TieHomeScore = "HomeScore";
+    public const string TieAwayScore = "AwayScore";
+    public const string TieAggregateHomeScore = "AggregateHomeScore";
+    public const string TieAggregateAwayScore = "AggregateAwayScore";
+    public const string TieHomeResultTypeRaw = "HomeResultTypeRaw";
+    public const string TieAwayResultTypeRaw = "AwayResultTypeRaw";
+    public const string TieScoreType = "ScoreType";
+    public const string TieFixtureDate = "Fixture." + MatchConstants.Date;
+
+    public static readonly string[] CupTieProperties =
+    [
+        TieHomeTeamId, TieHomeTeamName, TieAwayTeamId, TieAwayTeamName, TieHomeScore, TieAwayScore,
+        TieAggregateHomeScore, TieAggregateAwayScore, TieHomeResultTypeRaw, TieAwayResultTypeRaw, TieScoreType,
+        TieFixtureDate
+    ];
+
+    public const int CupTieWonExtraTime = 2;
+    public const int CupTieWonPenalties = 3;
+    public const int CupTieLevel = 9;
+    public const int CupTieLost = 10;
+    public const int CupTieScoreComplete = 1;
+    public const int AutoLoadMaxTies = 16;
+    public const int MaxFallbackCupRounds = 16;
+
     public static string Row(int index)
     {
         return TeamConstants.Item(Rows, index) + ".Player";

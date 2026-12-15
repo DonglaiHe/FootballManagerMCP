@@ -537,6 +537,182 @@ public class MappingConfig
             .Map(dest => dest.Name, src => src.Name ?? string.Empty)
             .Map(dest => dest.Positions, src => src.Positions == null ? new List<PitchPosition>() : PositionMasks.All(src.Positions.Value))
             .Map(dest => dest.Contract, src => (BridgePlayerContractDto)src);
+
+        config.NewConfig<BridgeLeagueColorGroupDto, LeagueZone>()
+            .Map(dest => dest.Id, src => src.Id ?? 0)
+            .Map(dest => dest.Label, src => Text(src.ShortName) ?? string.Empty);
+
+        config.NewConfig<BridgeLeagueTableRowDto, LeagueTableRow>()
+            .Map(dest => dest.Position, src => src.Position ?? 0)
+            .Map(dest => dest.TeamId, src => src.TeamId ?? 0)
+            .Map(dest => dest.Team, src => Text(src.TeamName) ?? string.Empty)
+            .Map(dest => dest.Played, src => src.Played ?? 0)
+            .Map(dest => dest.Won, src => src.Won ?? 0)
+            .Map(dest => dest.Drawn, src => src.Drawn ?? 0)
+            .Map(dest => dest.Lost, src => src.Lost ?? 0)
+            .Map(dest => dest.GoalsFor, src => src.GoalsFor ?? 0)
+            .Map(dest => dest.GoalsAgainst, src => src.GoalsAgainst ?? 0)
+            .Map(dest => dest.GoalDifference, src => src.GoalDifference ?? 0)
+            .Map(dest => dest.Points, src => src.Points ?? 0)
+            .Map(dest => dest.Form, src => FormatForm(src.RecentFormValues))
+            .Map(dest => dest.ZoneId, src => src.ColorGroupId > 0 ? src.ColorGroupId : null)
+            .Map(dest => dest.Fate, src => src.LeagueFate == null ? null : Text(src.LeagueFate.Name))
+            .Map(dest => dest.FateDescription, src => src.LeagueFate == null ? null : Text(src.LeagueFate.Description))
+            .Ignore(dest => dest.IsUserTeam, dest => dest.Zone!, dest => dest.Home!, dest => dest.Away!);
+
+        // Enriches an existing overall row with home/away splits when the competition keeps a combined table.
+        config.NewConfig<BridgeLeagueCombinedRowDto, LeagueTableRow>()
+            .IgnoreNonMapped(true)
+            .Map(dest => dest.Home, src => Split(
+                src.HomeLeagueGamesWon, src.HomeLeagueGamesDrawn, src.HomeLeagueGamesLost,
+                src.HomeLeagueGoalsFor, src.HomeLeagueGoalsAgainst))
+            .Map(dest => dest.Away, src => Split(
+                src.AwayLeagueGamesWon, src.AwayLeagueGamesDrawn, src.AwayLeagueGamesLost,
+                src.AwayLeagueGoalsFor, src.AwayLeagueGoalsAgainst));
+
+        config.NewConfig<BridgeCupTieDto, CupTie>()
+            .Map(dest => dest.HomeTeamId, src => src.HomeTeamId > 0 ? src.HomeTeamId : null)
+            .Map(dest => dest.HomeTeam, src => Text(src.HomeTeamName) ?? string.Empty)
+            .Map(dest => dest.AwayTeamId, src => src.AwayTeamId > 0 ? src.AwayTeamId : null)
+            .Map(dest => dest.AwayTeam, src => Text(src.AwayTeamName) ?? string.Empty)
+            .Map(dest => dest.Date, src => Text(src.FixtureDate))
+            .Map(dest => dest.AggregateHomeScore, src => ParseInt(src.AggregateHomeScore))
+            .Map(dest => dest.AggregateAwayScore, src => ParseInt(src.AggregateAwayScore))
+            .Map(dest => dest.IsComplete, src => src.ScoreType == CompetitionConstants.CupTieScoreComplete)
+            .Map(dest => dest.WinnerTeamId, src => CupTieWinnerId(src))
+            .Map(dest => dest.Winner, src => CupTieWinnerName(src))
+            .Map(dest => dest.DecidedBy, src => CupTieDecisionOf(src))
+            .Ignore(dest => dest.InvolvesUserTeam);
+    }
+
+    private static int? ParseInt(string? text)
+    {
+        return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : null;
+    }
+
+    private static bool IsWinningResult(int? raw)
+    {
+        return raw is > 0 and not CompetitionConstants.CupTieLevel and not CompetitionConstants.CupTieLost;
+    }
+
+    private static int? CupTieWinnerId(BridgeCupTieDto src)
+    {
+        if (src.ScoreType != CompetitionConstants.CupTieScoreComplete)
+        {
+            return null;
+        }
+
+        if (IsWinningResult(src.HomeResultTypeRaw) && src.AwayResultTypeRaw == CompetitionConstants.CupTieLost)
+        {
+            return src.HomeTeamId > 0 ? src.HomeTeamId : null;
+        }
+
+        if (IsWinningResult(src.AwayResultTypeRaw) && src.HomeResultTypeRaw == CompetitionConstants.CupTieLost)
+        {
+            return src.AwayTeamId > 0 ? src.AwayTeamId : null;
+        }
+
+        return null;
+    }
+
+    private static string? CupTieWinnerName(BridgeCupTieDto src)
+    {
+        if (src.ScoreType != CompetitionConstants.CupTieScoreComplete)
+        {
+            return null;
+        }
+
+        if (IsWinningResult(src.HomeResultTypeRaw) && src.AwayResultTypeRaw == CompetitionConstants.CupTieLost)
+        {
+            return Text(src.HomeTeamName);
+        }
+
+        if (IsWinningResult(src.AwayResultTypeRaw) && src.HomeResultTypeRaw == CompetitionConstants.CupTieLost)
+        {
+            return Text(src.AwayTeamName);
+        }
+
+        return null;
+    }
+
+    private static CupTieDecision? CupTieDecisionOf(BridgeCupTieDto src)
+    {
+        if (src.ScoreType != CompetitionConstants.CupTieScoreComplete)
+        {
+            return null;
+        }
+
+        int? winningRaw = null;
+
+        if (IsWinningResult(src.HomeResultTypeRaw) && src.AwayResultTypeRaw == CompetitionConstants.CupTieLost)
+        {
+            winningRaw = src.HomeResultTypeRaw;
+        }
+        else if (IsWinningResult(src.AwayResultTypeRaw) && src.HomeResultTypeRaw == CompetitionConstants.CupTieLost)
+        {
+            winningRaw = src.AwayResultTypeRaw;
+        }
+
+        return winningRaw switch
+        {
+            CompetitionConstants.CupTieWonExtraTime => CupTieDecision.ExtraTime,
+            CompetitionConstants.CupTieWonPenalties => CupTieDecision.Penalties,
+            _ => null
+        };
+    }
+
+    private static string? FormatForm(List<int>? values)
+    {
+        if (values is null || values.Count == 0)
+        {
+            return null;
+        }
+
+        var chars = new List<char>(values.Count);
+
+        foreach (var value in values)
+        {
+            switch (value)
+            {
+                case CompetitionConstants.FormLoss:
+                    chars.Add('L');
+                    break;
+                case CompetitionConstants.FormScorelessDraw:
+                case CompetitionConstants.FormScoreDraw:
+                    chars.Add('D');
+                    break;
+                case CompetitionConstants.FormWin:
+                    chars.Add('W');
+                    break;
+            }
+        }
+
+        return chars.Count > 0 ? new string(chars.ToArray()) : null;
+    }
+
+    private static LeagueTableSplit? Split(int? won, int? drawn, int? lost, int? goalsFor, int? goalsAgainst)
+    {
+        if (won is null && drawn is null && lost is null)
+        {
+            return null;
+        }
+
+        var w = won ?? 0;
+        var d = drawn ?? 0;
+        var l = lost ?? 0;
+        var gf = goalsFor ?? 0;
+        var ga = goalsAgainst ?? 0;
+
+        return new LeagueTableSplit
+        {
+            Played = w + d + l,
+            Won = w,
+            Drawn = d,
+            Lost = l,
+            GoalsFor = gf,
+            GoalsAgainst = ga,
+            GoalDifference = gf - ga
+        };
     }
 
     // A player's training as his individual training screen shows it: the position and role he trains in (those he plays

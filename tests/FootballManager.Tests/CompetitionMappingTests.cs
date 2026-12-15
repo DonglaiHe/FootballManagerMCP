@@ -1,3 +1,4 @@
+using FootballManager.Api.Responses.Competitions;
 using FootballManager.Domain.Competitions;
 using FootballManager.Domain.Players;
 using FootballManager.Domain.Tactics;
@@ -137,5 +138,289 @@ public class CompetitionMappingTests
         Assert.Equal("Pays de Galles", league.Nation);
         Assert.Equal(32, league.Reputation);
         Assert.False(league.IsUserLeague);
+    }
+
+    [Fact]
+    public void Color_groups_and_league_table_api_responses_map_cleanly()
+    {
+        var zone = new BridgeLeagueColorGroupDto { Id = 1, ShortName = "UCL" }.Adapt<LeagueZone>(_config);
+        Assert.Equal((1, "UCL"), (zone.Id, zone.Label));
+
+        var apiConfig = new TypeAdapterConfig();
+        new Api.Mappings.MappingConfig().Register(apiConfig);
+
+        var response = new LeagueTable
+        {
+            Competition = new CompetitionInfo { Id = 11, Name = "Premier League", IsUserLeague = true },
+            Season = "2028/29",
+            Stage = "League Table",
+            Zones = [],
+            Rows =
+            [
+                new LeagueTableRow { Position = 1, TeamId = 741, Team = "Wrexham", IsUserTeam = true, Points = 51 },
+                new LeagueTableRow { Position = 2, TeamId = 676, Team = "Liverpool", IsUserTeam = false, Points = 47 }
+            ]
+        }.Adapt<LeagueTableResponse>(apiConfig);
+
+        Assert.Equal(2, response.TeamCount);
+        Assert.Null(response.Zones);
+        Assert.True(response.Rows[0].IsUserTeam);
+        Assert.Null(response.Rows[1].IsUserTeam);
+    }
+
+    [Fact]
+    public void A_league_table_row_maps_standings_form_zone_and_fate()
+    {
+        var row = new BridgeLeagueTableRowDto
+        {
+            TeamId = 741,
+            TeamName = "Wrexham",
+            RecentFormValues = [3, 2, 1, 0, 3],
+            Position = 1,
+            Played = 24,
+            Won = 15,
+            Drawn = 6,
+            Lost = 3,
+            GoalsFor = 43,
+            GoalsAgainst = 19,
+            GoalDifference = 24,
+            Points = 51,
+            ColorGroupId = 1,
+            LeagueFate = new BridgeLeagueFateDto
+            {
+                Name = "Q1",
+                Description = "Qualified as 1st seed"
+            }
+        }.Adapt<LeagueTableRow>(_config);
+
+        Assert.Equal(1, row.Position);
+        Assert.Equal(741, row.TeamId);
+        Assert.Equal("Wrexham", row.Team);
+        Assert.Equal(24, row.Played);
+        Assert.Equal(15, row.Won);
+        Assert.Equal(6, row.Drawn);
+        Assert.Equal(3, row.Lost);
+        Assert.Equal(43, row.GoalsFor);
+        Assert.Equal(19, row.GoalsAgainst);
+        Assert.Equal(24, row.GoalDifference);
+        Assert.Equal(51, row.Points);
+        Assert.Equal("WDDLW", row.Form);
+        Assert.Equal(1, row.ZoneId);
+        Assert.Equal("Q1", row.Fate);
+        Assert.Equal("Qualified as 1st seed", row.FateDescription);
+    }
+
+    [Fact]
+    public void A_league_table_row_leaves_empty_form_zone_and_fate_null()
+    {
+        var row = new BridgeLeagueTableRowDto
+        {
+            TeamId = 676,
+            TeamName = "Liverpool",
+            RecentFormValues = [],
+            Position = 2,
+            ColorGroupId = 0,
+            LeagueFate = new BridgeLeagueFateDto { Name = "", Description = "" }
+        }.Adapt<LeagueTableRow>(_config);
+
+        Assert.Null(row.Form);
+        Assert.Null(row.ZoneId);
+        Assert.Null(row.Fate);
+        Assert.Null(row.FateDescription);
+    }
+
+    [Fact]
+    public void Combined_home_and_away_splits_enrich_an_existing_row_without_overwriting_it()
+    {
+        var row = new LeagueTableRow
+        {
+            Position = 1,
+            TeamId = 741,
+            Team = "Wrexham",
+            Played = 24,
+            Points = 51,
+            Form = "WWWDW"
+        };
+
+        new BridgeLeagueCombinedRowDto
+        {
+            TeamId = 741,
+            HomeLeagueGamesWon = 9,
+            HomeLeagueGamesDrawn = 3,
+            HomeLeagueGamesLost = 1,
+            HomeLeagueGoalsFor = 23,
+            HomeLeagueGoalsAgainst = 9,
+            AwayLeagueGamesWon = 6,
+            AwayLeagueGamesDrawn = 3,
+            AwayLeagueGamesLost = 2,
+            AwayLeagueGoalsFor = 20,
+            AwayLeagueGoalsAgainst = 10
+        }.Adapt(row, _config);
+
+        Assert.Equal("Wrexham", row.Team);
+        Assert.Equal(51, row.Points);
+        Assert.Equal("WWWDW", row.Form);
+        Assert.NotNull(row.Home);
+        Assert.Equal((13, 9, 3, 1, 23, 9, 14),
+            (row.Home!.Played, row.Home.Won, row.Home.Drawn, row.Home.Lost, row.Home.GoalsFor, row.Home.GoalsAgainst, row.Home.GoalDifference));
+        Assert.NotNull(row.Away);
+        Assert.Equal((11, 6, 3, 2, 20, 10, 10),
+            (row.Away!.Played, row.Away.Won, row.Away.Drawn, row.Away.Lost, row.Away.GoalsFor, row.Away.GoalsAgainst, row.Away.GoalDifference));
+    }
+
+    [Fact]
+    public void Cup_ties_map_normal_extra_time_penalties_aggregate_and_in_progress_ties()
+    {
+        var normal = new BridgeCupTieDto
+        {
+            HomeTeamId = 728,
+            HomeTeamName = "Spurs",
+            AwayTeamId = 676,
+            AwayTeamName = "Liverpool",
+            HomeScore = 5,
+            AwayScore = 2,
+            HomeResultTypeRaw = 1,
+            AwayResultTypeRaw = 10,
+            ScoreType = 1,
+            FixtureDate = "2029-01-07"
+        }.Adapt<CupTie>(_config);
+
+        Assert.True(normal.IsComplete);
+        Assert.Equal(728, normal.WinnerTeamId);
+        Assert.Equal("Spurs", normal.Winner);
+        Assert.Null(normal.DecidedBy);
+        Assert.Equal("2029-01-07", normal.Date);
+
+        var extraTime = new BridgeCupTieDto
+        {
+            HomeTeamId = 616,
+            HomeTeamName = "Bradford",
+            AwayTeamId = 650,
+            AwayTeamName = "Everton",
+            HomeScore = 1,
+            AwayScore = 0,
+            HomeResultTypeRaw = 2,
+            AwayResultTypeRaw = 10,
+            ScoreType = 1
+        }.Adapt<CupTie>(_config);
+
+        Assert.True(extraTime.IsComplete);
+        Assert.Equal(616, extraTime.WinnerTeamId);
+        Assert.Equal(CupTieDecision.ExtraTime, extraTime.DecidedBy);
+
+        var penalties = new BridgeCupTieDto
+        {
+            HomeTeamId = 609,
+            HomeTeamName = "Birmingham",
+            AwayTeamId = 741,
+            AwayTeamName = "Wrexham",
+            HomeScore = 3,
+            AwayScore = 3,
+            HomeResultTypeRaw = 10,
+            AwayResultTypeRaw = 3,
+            ScoreType = 1
+        }.Adapt<CupTie>(_config);
+
+        Assert.True(penalties.IsComplete);
+        Assert.Equal(741, penalties.WinnerTeamId);
+        Assert.Equal("Wrexham", penalties.Winner);
+        Assert.Equal(CupTieDecision.Penalties, penalties.DecidedBy);
+
+        var twoLegComplete = new BridgeCupTieDto
+        {
+            HomeTeamId = 1,
+            HomeTeamName = "Panathinaikos",
+            AwayTeamId = 2,
+            AwayTeamName = "Raków",
+            HomeScore = 2,
+            AwayScore = 1,
+            AggregateHomeScore = "5",
+            AggregateAwayScore = "2",
+            HomeResultTypeRaw = 7,
+            AwayResultTypeRaw = 10,
+            ScoreType = 1
+        }.Adapt<CupTie>(_config);
+
+        Assert.True(twoLegComplete.IsComplete);
+        Assert.Equal((5, 2), (twoLegComplete.AggregateHomeScore, twoLegComplete.AggregateAwayScore));
+        Assert.Equal(1, twoLegComplete.WinnerTeamId);
+        Assert.Null(twoLegComplete.DecidedBy);
+
+        var firstLegOnly = new BridgeCupTieDto
+        {
+            HomeTeamId = 676,
+            HomeTeamName = "Liverpool",
+            AwayTeamId = 741,
+            AwayTeamName = "Wrexham",
+            HomeScore = 2,
+            AwayScore = 1,
+            AggregateHomeScore = "2",
+            AggregateAwayScore = "1",
+            HomeResultTypeRaw = 1,
+            AwayResultTypeRaw = 10,
+            ScoreType = 0
+        }.Adapt<CupTie>(_config);
+
+        Assert.False(firstLegOnly.IsComplete);
+        Assert.Null(firstLegOnly.WinnerTeamId);
+        Assert.Null(firstLegOnly.Winner);
+        Assert.Null(firstLegOnly.DecidedBy);
+    }
+
+    [Fact]
+    public void Cup_bracket_api_response_omits_unloaded_ties_and_false_user_flags()
+    {
+        var apiConfig = new TypeAdapterConfig();
+        new Api.Mappings.MappingConfig().Register(apiConfig);
+
+        var response = new CupBracket
+        {
+            Competition = new CompetitionInfo { Id = 1301427, Name = "Carabao Cup" },
+            Season = "2028/29",
+            Rounds =
+            [
+                new CupRound { Name = "First Round", TieCount = 36, TiesLoaded = false },
+                new CupRound
+                {
+                    Name = "Quarter Final",
+                    TieCount = 2,
+                    TiesLoaded = true,
+                    Ties =
+                    [
+                        new CupTie
+                        {
+                            HomeTeamId = 609,
+                            HomeTeam = "Birmingham",
+                            AwayTeamId = 741,
+                            AwayTeam = "Wrexham",
+                            InvolvesUserTeam = true,
+                            IsComplete = true,
+                            WinnerTeamId = 741,
+                            Winner = "Wrexham",
+                            DecidedBy = CupTieDecision.Penalties
+                        },
+                        new CupTie
+                        {
+                            HomeTeamId = 650,
+                            HomeTeam = "Everton",
+                            AwayTeamId = 617,
+                            AwayTeam = "Brentford",
+                            InvolvesUserTeam = false,
+                            IsComplete = true,
+                            WinnerTeamId = 650,
+                            Winner = "Everton"
+                        }
+                    ]
+                }
+            ]
+        }.Adapt<CupBracketResponse>(apiConfig);
+
+        Assert.Equal(2, response.RoundCount);
+        Assert.Null(response.Rounds[0].Ties);
+        Assert.NotNull(response.Rounds[1].Ties);
+        Assert.True(response.Rounds[1].Ties![0].InvolvesUserTeam);
+        Assert.Equal("Penalties", response.Rounds[1].Ties![0].DecidedBy);
+        Assert.Null(response.Rounds[1].Ties![1].InvolvesUserTeam);
+        Assert.Null(response.Rounds[1].Ties![1].DecidedBy);
     }
 }

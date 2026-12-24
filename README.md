@@ -426,6 +426,22 @@ MCPFM started as a copilot: an assistant that reads your save and helps you deci
 manage a club on its own while you watch. Next up: training, replying to messages, and the match-day flow
 (continuing the game, team talks, in-match changes).
 
+## Experimental club career entry (Windows)
+
+The optional `open_club_career_wizard` tool checks the main menu by default. With `apply=true` and write permission
+it asks the game's own club career button to open the setup screen once per game process. A request is not proof
+that the screen changed. Check the bridge's `/ui` for `Panel#GameCreationStartJourneyScreen` before proceeding.
+This tool cannot pick a manager or club, create a save or advance time.
+
+1. Install the regular bridge first, using its default local port 5121. Build the optional plugin separately with
+   `dotnet build src/Plugin/FootballManager.CareerEntry -c Release "-p:FM27Dir=<game folder>"`.
+2. With the game closed, copy only `FootballManager.CareerEntry.dll` from the project's `bin/Release/net6.0` to a
+   new `BepInEx/plugins/CareerEntry` directory. Start the game and use the MCP server built from this branch on the
+   same machine and Windows account. To uninstall, close the game and move that directory out of the plugins folder.
+3. Try the preview first. The server checks `MCPFM_WRITES` for apply requests. The optional plugin uses a current-user
+   named pipe, independent of the API. Like the bridge, it assumes trusted local programs. Any program under the
+   same account can call this limited entry point directly. Use the original plugin alone to disable it.
+
 ## Contributing
 
 Issues and pull requests are welcome. Every change to `main` goes through a pull request: CI (the build and the

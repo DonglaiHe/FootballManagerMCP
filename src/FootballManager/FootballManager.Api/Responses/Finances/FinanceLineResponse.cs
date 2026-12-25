@@ -11,6 +11,6 @@ public class FinanceLineResponse
     /// <summary>As the game writes it, in the screens' currency.</summary>
     public string? Display { get; set; }
 
-    public int? Percentage { get; set; }
-    public int? MonthOnMonthChange { get; set; }
+    public double? Percentage { get; set; }
+    public double? MonthOnMonthChange { get; set; }
 }

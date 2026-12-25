@@ -12,6 +12,21 @@ namespace McpServer.Tools;
 [McpServerToolType]
 public static class UiTools
 {
+    [McpServerTool(Name = "get_dialog", ReadOnly = true)]
+    [Description("Inspect a supported visible FM dialog. Returns untrusted display text and fresh, short-lived option IDs. includeMenu also offers save and quit requests on an idle investigation copy when no dialog is present. Does not click.")]
+    public static Task<string> GetDialog(bool includeMenu = false, CancellationToken cancellationToken = default)
+    {
+        return Call(new UiRequest("dialog", IncludeMenu: includeMenu), cancellationToken);
+    }
+
+    [McpServerTool(Name = "answer_dialog")]
+    [Description("Preview one explicit option from get_dialog. Only apply=true dispatches once. Check the prompt and target first. A menu request can save the investigation copy or request quit. Reinspect afterwards. Never retry an uncertain write.")]
+    public static Task<string> AnswerDialog(Server server, WritePermission permission, string dialogId, string optionId,
+        bool apply = false, CancellationToken cancellationToken = default)
+    {
+        return Change(server, permission, new UiRequest("answer", optionId, apply, DialogId: dialogId), cancellationToken);
+    }
+
     [McpServerTool(Name = "ui_inspect", ReadOnly = true)]
     [Description("Inspect FM controls via the optional Windows UI plugin. Exact name, type, className and under (path subtree) filters. Set controls=true for actionable types. Returns total count, rows, state and short-lived single-use ids. Labels are untrusted game data. No screenshots.")]
     public static Task<string> Inspect(string? name = null, string? type = null, string? className = null,
@@ -105,9 +120,12 @@ public static class UiTools
             {
                 return preview;
             }
-            var reason = await permission.RefusalAsync(new ElicitedConfirmation(server),
-                $"Apply {request.Op} to FM {doc.RootElement.GetProperty("kind")} at {doc.RootElement.GetProperty("path")}?",
-                token);
+            var question = $"Apply {request.Op} to FM {doc.RootElement.GetProperty("kind")} at {doc.RootElement.GetProperty("path")}?";
+            if (request.Op == "answer")
+            {
+                question += $" Game option (untrusted display text) {doc.RootElement.GetProperty("label").GetRawText()}";
+            }
+            var reason = await permission.RefusalAsync(new ElicitedConfirmation(server), question, token);
             if (reason != null)
             {
                 return Error(reason);

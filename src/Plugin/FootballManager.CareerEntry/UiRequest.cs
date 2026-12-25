@@ -4,12 +4,26 @@ namespace FootballManager.CareerEntry;
 public sealed record UiRequest(
     string Op, string? Id = null, bool Apply = false, string? Value = null, int? Index = null,
     float? Delta = null, bool Horizontal = false, string? Name = null, string? Type = null,
-    string? ClassName = null, string? Under = null, bool Controls = false, int Skip = 0, int Take = 60)
+    string? ClassName = null, string? Under = null, bool Controls = false, int Skip = 0, int Take = 60,
+    string? DialogId = null, bool IncludeMenu = false)
 {
     public const int MaxBytes = 8192;
 
     public string? Invalid()
     {
+        if (Op == "dialog")
+        {
+            return !Apply && Id == null && DialogId == null ? null : "Dialog inspection is read-only.";
+        }
+        if (Op == "answer")
+        {
+            return Guid.TryParseExact(DialogId, "N", out _) && Guid.TryParseExact(Id, "N", out _)
+                ? null : "Use the dialog and option IDs from get_dialog.";
+        }
+        if (DialogId != null || IncludeMenu)
+        {
+            return "Dialog parameters require a dialog operation.";
+        }
         if (Op == "inspect")
         {
             if (Apply || Id != null || Skip < 0 || Take is < 1 or > 200 ||

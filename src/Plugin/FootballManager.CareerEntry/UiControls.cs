@@ -38,8 +38,12 @@ internal static class UiControls
             return JsonSerializer.Serialize(new { ok = true, count, rows });
         }
 
-        if (!CareerSession.IsIdle(session) &&
-            !CareerSession.MayUseSetup(session, CareerButton.OpenedHere, roots.Any(HasSetupPanel)))
+        var setup = CareerButton.OpenedHere && CareerSession.MayUseSetup(session, true, roots.Any(HasSetupPanel));
+        if (request.Op is "dialog" or "answer")
+        {
+            return UiDialogs.Run(roots, request, session, setup, Handles);
+        }
+        if (!CareerSession.IsIdle(session) && !setup)
         {
             return Error("Action blocked outside an idle or verified new career setup.");
         }
@@ -78,6 +82,7 @@ internal static class UiControls
         }
         var enteringEditor = request.Op == "click" && kind == "button" &&
             target.name == "AddNewManagerButtonGameStarted" && CareerButton.OpenedHere;
+        UiDialogs.Invalidate();
         act!();
         requestedEditor = enteringEditor || (requestedEditor && roots.Any(HasManagerEditor));
         // A control may be replaced by a whole new panel during a click.
@@ -126,12 +131,12 @@ internal static class UiControls
         return element;
     }
 
-    private static bool Visible(VisualElement element)
+    internal static bool Visible(VisualElement element)
     {
         return element.visible && element.worldBound.width > 0 && element.worldBound.height > 0 && element.panel != null;
     }
 
-    private static bool Reachable(VisualElement node)
+    internal static bool Reachable(VisualElement node)
     {
         var hit = node.panel.Pick(node.worldBound.center);
         return hit != null && (hit.Pointer == node.Pointer || node.Contains(hit));
@@ -222,7 +227,7 @@ internal static class UiControls
         return false;
     }
 
-    private static bool InField(VisualElement node)
+    internal static bool InField(VisualElement node)
     {
         for (var p = node; p != null; p = p.parent)
         {
@@ -235,7 +240,7 @@ internal static class UiControls
         return false;
     }
 
-    private static int Identity(VisualElement node, object? state)
+    internal static int Identity(VisualElement node, object? state)
     {
         // Recycled rows can retain the very same VisualElement. Treat text as an opaque
         // change signal only. No decision depends on a translated word.

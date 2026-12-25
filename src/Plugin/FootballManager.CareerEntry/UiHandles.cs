@@ -5,6 +5,8 @@ public sealed class UiHandles
 {
     private readonly Dictionary<string, (long Created, string Path, int Identity)> entries = new();
 
+    public void Invalidate() => entries.Clear();
+
     public string Add(string path, int identity, long now)
     {
         if (entries.Count >= 4096)
@@ -33,7 +35,7 @@ public sealed class UiHandles
         }
         if (apply)
         {
-            entries.Clear();
+            Invalidate();
         }
         return true;
     }

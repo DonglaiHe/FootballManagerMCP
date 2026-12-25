@@ -444,8 +444,10 @@ This tool cannot pick a manager or club, create a save or advance time.
 
 ### Inspect and operate the setup UI
 
-Version 0.2.4 of the optional plugin provides six [UI tools](src/Plugin/FootballManager.CareerEntry/UI.md).
-It can inspect controls and interact with setup screens during new game creation. The same-user pipe
+Version 0.3.0 of the optional plugin provides six [UI tools](src/Plugin/FootballManager.CareerEntry/UI.md)
+and two dialog tools, `get_dialog` and `answer_dialog`. These can operate setup screens and respond to
+supported dialogs. On a verified investigation copy, the optional menu can save that copy or request exit.
+The same-user pipe
 also accepts these operations directly. Only install it on a trusted machine. Keep the default bridge
 alone if other processes running under your account should not be able to operate the setup UI.
 

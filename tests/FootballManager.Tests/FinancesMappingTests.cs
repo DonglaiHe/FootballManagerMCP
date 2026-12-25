@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FootballManager.Api.Responses.Finances;
 using FootballManager.Domain.Finances;
 using FootballManager.Infrastructure.Dtos.Finances;
@@ -96,6 +97,29 @@ public class FinancesMappingTests
         Assert.Null(response.Debts!.Loans);
         Assert.Null(response.LastSeason!.IncomeLines);
         Assert.Null(response.Wages!.BySquadStatus![0].IsOverWages);
+    }
+
+    [Theory]
+    [InlineData("8.75", "-2.125", 8.75, -2.125)]
+    [InlineData("20", "0", 20d, 0d)]
+    [InlineData("null", "null", null, null)]
+    public void Finance_percentages_survive_the_bridge_and_api(string share, string change,
+        double? expectedShare, double? expectedChange)
+    {
+        var line = $$"""
+            { "Name": "Example", "PropertyValue": 123, "Percentage": {{share}}, "MonthToMonthPercentage": {{change}} }
+            """;
+        var bridge = JsonSerializer.Deserialize<BridgeFinancesDto>($$"""
+            { "Name": "Example FC", "IncomeBreakdownThisSeason": [{{line}}], "ExpenditureBreakdownThisSeason": [{{line}}] }
+            """)!;
+        var period = Read(bridge).Adapt<ClubFinancesResponse>(_config).ThisSeason!;
+
+        foreach (var row in new[] { Assert.Single(period.IncomeLines!), Assert.Single(period.ExpenditureLines!) })
+        {
+            Assert.Equal(expectedShare, row.Percentage);
+            Assert.Equal(expectedChange, row.MonthOnMonthChange);
+            Assert.Equal(123L, row.Amount);
+        }
     }
 
     private ClubFinances Read(BridgeFinancesDto finances)

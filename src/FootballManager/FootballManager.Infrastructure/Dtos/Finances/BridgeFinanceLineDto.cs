@@ -12,6 +12,6 @@ internal sealed class BridgeFinanceLineDto
     /// <summary>In pounds.</summary>
     public long? PropertyValue { get; set; }
 
-    public int? Percentage { get; set; }
-    public int? MonthToMonthPercentage { get; set; }
+    public double? Percentage { get; set; }
+    public double? MonthToMonthPercentage { get; set; }
 }

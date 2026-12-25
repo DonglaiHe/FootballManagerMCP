@@ -8,6 +8,7 @@
     <BepInExDir>$(FM27Dir)/BepInEx</BepInExDir>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="$(BepInExDir)/interop/UnityEngine.IMGUIModule.dll" Private="false" />
     <Reference Include="$(BepInExDir)/core/BepInEx.Core.dll;$(BepInExDir)/core/BepInEx.Unity.IL2CPP.dll;$(BepInExDir)/core/Il2CppInterop.Runtime.dll" Private="false" />
     <Reference Include="$(BepInExDir)/plugins/MCPFM/FootballManager.Plugin.dll" Private="false" />
     <Reference Include="$(BepInExDir)/interop/Il2Cppmscorlib.dll;$(BepInExDir)/interop/UnityEngine.CoreModule.dll;$(BepInExDir)/interop/UnityEngine.UIElementsModule.dll;$(BepInExDir)/interop/SI.Bindable.dll;$(BepInExDir)/interop/SI.UI.dll;$(BepInExDir)/interop/SI.Bindable.Reference.Core.dll" Private="false" />

@@ -440,7 +440,14 @@ This tool cannot pick a manager or club, create a save or advance time.
    same machine and Windows account. To uninstall, close the game and move that directory out of the plugins folder.
 3. Try the preview first. The server checks `MCPFM_WRITES` for apply requests. The optional plugin uses a current-user
    named pipe, independent of the API. Like the bridge, it assumes trusted local programs. Any program under the
-   same account can call this limited entry point directly. Use the original plugin alone to disable it.
+   same account can call the entry point and the UI operations directly. Use the original plugin alone to disable them.
+
+### Inspect and operate the setup UI
+
+Version 0.2.4 of the optional plugin provides six [UI tools](src/Plugin/FootballManager.CareerEntry/UI.md).
+It can inspect controls and interact with setup screens during new game creation. The same-user pipe
+also accepts these operations directly. Only install it on a trusted machine. Keep the default bridge
+alone if other processes running under your account should not be able to operate the setup UI.
 
 ## Contributing
 

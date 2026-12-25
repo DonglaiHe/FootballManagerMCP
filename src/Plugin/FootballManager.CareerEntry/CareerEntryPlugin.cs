@@ -7,7 +7,7 @@ using FootballManager.Plugin;
 
 namespace FootballManager.CareerEntry;
 
-[BepInPlugin("mcpfm.careerentry", "Club career entry", "0.1.0")]
+[BepInPlugin("mcpfm.careerentry", "Club career entry", "0.2.4")]
 [BepInDependency("mcpfm.bridge")]
 public sealed class CareerEntryPlugin : BasePlugin
 {
@@ -42,12 +42,14 @@ public sealed class CareerEntryPlugin : BasePlugin
                 deadline.CancelAfter(TimeSpan.FromSeconds(10));
                 var token = deadline.Token;
                 var command = new byte[1];
-                if (await pipe.ReadAsync(command.AsMemory(), token) != 1 || command[0] > 1)
+                if (await pipe.ReadAsync(command.AsMemory(), token) != 1 || command[0] > UiFrame.Prefix)
                 {
                     continue;
                 }
 
-                var result = await HandleAsync(command[0] == 1, token);
+                var result = command[0] == UiFrame.Prefix
+                    ? await HandleUiAsync(await UiFrame.ReadBodyAsync(pipe, token), token)
+                    : await HandleAsync(command[0] == 1, token);
                 await pipe.WriteAsync(Encoding.UTF8.GetBytes(result), token);
                 await pipe.FlushAsync(token);
             }
@@ -57,9 +59,33 @@ public sealed class CareerEntryPlugin : BasePlugin
             }
             catch (Exception error)
             {
-                Log.LogWarning($"Career entry request ended: {error.GetType().Name}: {error.Message}");
+                Log.LogWarning($"Career entry request ended: {error.GetType().Name}");
                 await Task.Delay(400);
             }
+        }
+    }
+
+    private static async Task<string> HandleUiAsync(UiRequest request, CancellationToken token)
+    {
+        if (request.Invalid() is { } error)
+        {
+            return UiControls.Error(error);
+        }
+        JsonElement session = default;
+        if (request.Op != "inspect")
+        {
+            using var response = JsonDocument.Parse(await Bridge.GetStringAsync("session", token));
+            session = response.RootElement.Clone();
+        }
+        MainThreadDispatcher.RequestExpiry.Value = token;
+        try
+        {
+            var result = await MainThreadDispatcher.RunAsync(() => UiControls.Run(request, session)).WaitAsync(token);
+            return result;
+        }
+        catch (Exception exception)
+        {
+            return UiControls.Error($"UI outcome uncertain ({exception.GetType().Name}). Inspect before retrying.");
         }
     }
 

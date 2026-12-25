@@ -8,6 +8,7 @@ namespace FootballManager.CareerEntry;
 internal static class CareerButton
 {
     private static bool sent;
+    public static bool OpenedHere => sent;
 
     // The club, international and draft tiles share a prefix and the same inner button name.
     // Read the live hierarchy on Unity's main thread for both preview and apply.

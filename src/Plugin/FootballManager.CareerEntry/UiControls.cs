@@ -241,6 +241,13 @@ internal static class UiControls
         // change signal only. No decision depends on a translated word.
         var hash = new HashCode();
         hash.Add(state);
+        if (node.TryCast<StreamedListView>() != null || node.TryCast<VirtualisedList>() != null)
+        {
+            var owner = UiActions.Popup(node)?.ParentDropdown;
+            hash.Add(owner?.Pointer);
+            hash.Add(owner?.SelectedIndex);
+            hash.Add(owner?.IsOpen);
+        }
         for (var p = node; p != null; p = p.parent)
         {
             hash.Add(p.Pointer);

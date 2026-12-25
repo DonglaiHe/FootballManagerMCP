@@ -36,6 +36,8 @@ Example read requests after using the dedicated career entry tool
 
 ## Maintenance
 
+When a searchable popup is open, target its visible streamed dropdown list or its inner virtual list. Use the index in the current filtered list. The plugin checks the owner, number of choices, selectable row and leaf status before dispatching the owner's selection event. Reinspect the form after the popup closes. A table outside a popup still uses table selection.
+
 The pipe still accepts the original one-byte career preview and apply commands. Prefix 2 introduces a bounded two-byte big-endian payload length followed by a JSON request. UI actions are serialized. The deadline also cancels queued dispatcher work. Responses are JSON for the new tools. No Unity assembly is copied into source control.
 
 Run `dotnet test tests/FootballManager.Tests` and build the optional plugin separately. Verify a localized game with the write mode off, preview, apply, stale target rejection, a loading overlay and a post-action readback before relying on a new widget type.

@@ -8,9 +8,35 @@ namespace FootballManager.CareerEntry;
 
 internal static class UiActions
 {
+    // A popup's list only highlights a row. Its owning dropdown sends the value
+    // to the form, including the searchable combobox's commit callback.
+    internal static StreamedDropdownList? Popup(VisualElement node)
+    {
+        for (var current = node; current != null; current = current.parent)
+        {
+            if (current.TryCast<StreamedDropdownList>() is { } popup)
+            {
+                return popup;
+            }
+        }
+        return null;
+    }
+
     public static string? Prepare(VisualElement node, string kind, UiRequest request, out Action? act)
     {
         act = null;
+        if (request.Op == "select" && kind is "virtual" or "stream" && Popup(node) is { } popup)
+        {
+            var owner = popup.ParentDropdown;
+            var index = request.Index!.Value;
+            if (owner == null || !owner.IsOpen || owner.ChoicesPending || owner.ChoicesCount != popup.ItemCount ||
+                index >= popup.ItemCount || !popup.IsItemSelectable(index) || owner.DoesChoiceAtIndexHaveASublist(index))
+            {
+                return "Open a ready popup and select a selectable leaf row.";
+            }
+            act = () => owner.TriggerSelectionEvent(index);
+            return null;
+        }
         switch (request.Op, kind)
         {
             case ("click", "button"):
@@ -105,12 +131,12 @@ internal static class UiActions
                 act = () => dropdown.TriggerSelectionEvent(request.Index!.Value);
                 break;
             case ("select", "choices"):
-                var popup = node.Cast<DropdownField>();
-                if (request.Index >= (popup.choices?.Count ?? 0))
+                var choices = node.Cast<DropdownField>();
+                if (request.Index >= (choices.choices?.Count ?? 0))
                 {
                     return "Index out of range.";
                 }
-                act = () => popup.index = request.Index!.Value;
+                act = () => choices.index = request.Index!.Value;
                 break;
             case ("select", "stream"):
                 var stream = node.Cast<StreamedListView>();

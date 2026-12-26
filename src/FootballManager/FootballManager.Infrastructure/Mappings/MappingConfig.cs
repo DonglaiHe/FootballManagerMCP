@@ -2,6 +2,8 @@ using System.Globalization;
 using FootballManager.Domain.Competitions;
 using FootballManager.Domain.Database;
 using FootballManager.Domain.Finances;
+using FootballManager.Domain.Vision;
+using FootballManager.Infrastructure.Dtos.Vision;
 using FootballManager.Domain.Matches;
 using FootballManager.Domain.Messages;
 using FootballManager.Domain.Players;
@@ -127,6 +129,9 @@ public class MappingConfig
         RegisterSquadContracts(config);
         RegisterPlayerProfile(config);
         RegisterFinances(config);
+        config.NewConfig<BridgeClubVisionDto, ClubVision>().Ignore(dest => dest.Competitions);
+        config.NewConfig<BridgeExpectationDto, CompetitionExpectation>()
+            .Map(dest => dest.Selected, src => SelectedExpectation(src));
         RegisterStaff(config);
     }
 
@@ -188,6 +193,17 @@ public class MappingConfig
     private static int? AttributeScore(int? value)
     {
         return value is > 0 ? value : null;
+    }
+
+    // Avoid treating the first offered target, or an ambiguous choice, as agreed.
+    private static string? SelectedExpectation(BridgeExpectationDto row)
+    {
+        if (row.NotJudged != false || row.Options == null || row.Options.Any(x => x.Selected == null))
+        {
+            return null;
+        }
+        var selected = row.Options.Where(x => x.Selected == true).ToList();
+        return selected.Count == 1 ? selected[0].Option?.DisplayValue : null;
     }
 
     // The club's finance screens. A screen the game doesn't let the user's manager see (its flag false) is left out;

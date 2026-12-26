@@ -16,6 +16,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IStatusService, StatusService>();
         services.AddScoped<IFitnessService, FitnessService>();
         services.AddScoped<IFinancesService, FinancesService>();
+        services.AddScoped<IClubVisionService, ClubVisionService>();
         services.AddScoped<IScoutingService, ScoutingService>();
         services.AddScoped<IScoutingEditingService, ScoutingEditingService>();
         services.AddScoped<IPlayerSearchService, PlayerSearchService>();

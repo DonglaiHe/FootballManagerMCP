@@ -10,6 +10,7 @@ namespace FootballManager.CareerEntry;
 internal static class UiDialogs
 {
     private static DialogTicket? ticket;
+    private static long exitDeadline;
 
     public static void Invalidate() => ticket = null;
 
@@ -43,7 +44,7 @@ internal static class UiDialogs
         {
             var dialogs = keys.Where(x => IsDialog(x) || (welcome && x == "GameCreationLoadingScreen")).ToArray();
             var actions = new List<string> { "ui_inspect" };
-            if (dialogs.Length > 0 || appearance || (portal && scope is "saved" or "investigation"))
+            if (dialogs.Length > 0 || appearance || (portal && scope is "saved" or "investigation" or "exported"))
             {
                 actions.Add("get_dialog");
             }
@@ -96,7 +97,12 @@ internal static class UiDialogs
                 return Refuse("Multiple dialogs are reachable.");
             }
             panelName = panel.name;
-            allowed = setup || CareerSession.IsIdle(session) ||
+            var exportExit = scope == "exported" && panelName == "GenericModalDialog" &&
+                Environment.TickCount64 < exitDeadline && keys.Count(x => x == panelName) == 1 &&
+                CareerSession.PortalOnly(keys.Where(x => x != panelName).ToArray()) &&
+                buttons.Select(x => x.name).OrderBy(x => x, StringComparer.Ordinal).SequenceEqual(
+                    new[] { "buttons-button-primary-default", "buttons-button-secondary-default" });
+            allowed = exportExit || setup || CareerSession.IsIdle(session) ||
                 (appearance && panelName == "ManagerCreationCloseConfirmWindow") ||
                 (scope is "saved" or "investigation" && panelName is "GenericModalDialog" or "TutorialDialog") ||
                 (scope == "new" && !CareerSession.IsSetupDialog(panelName));
@@ -128,7 +134,7 @@ internal static class UiDialogs
         }
 
         // Only the supervised copy offers an in-place save. Fresh saves can request the exit prompt.
-        if (panelName == null && menuRequested && (copy || scope == "saved") && portal)
+        if (panelName == null && menuRequested && (copy || scope is "saved" or "exported") && portal)
         {
             menu = true;
             allowed = true;
@@ -140,7 +146,13 @@ internal static class UiDialogs
                     GlobalGameModule.ExecuteMenuAction(FMMenuOption.SaveGame, default)));
             }
             options.Add(("QuitGameAndExit", "Request exit from the current test career", () =>
-                GlobalGameModule.ExecuteMenuAction(FMMenuOption.QuitGameAndExit, default)));
+            {
+                GlobalGameModule.ExecuteMenuAction(FMMenuOption.QuitGameAndExit, default);
+                if (scope == "exported")
+                {
+                    exitDeadline = Environment.TickCount64 + 60000;
+                }
+            }));
         }
 
         if (panelName == null)
@@ -181,6 +193,7 @@ internal static class UiDialogs
         }
         Invalidate();
         controls.Invalidate();
+        exitDeadline = 0;
         option.Fire();
         return JsonSerializer.Serialize(new { ok = true, dispatched = true, path, kind = option.Name });
     }

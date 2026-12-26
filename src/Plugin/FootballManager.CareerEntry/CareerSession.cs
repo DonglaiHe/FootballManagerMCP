@@ -65,10 +65,36 @@ internal static class CareerSession
 
     public static bool IsNamedWorld(JsonElement session, string? expected)
     {
+        return MatchesFile(session, expected) &&
+               session.TryGetProperty("warning", out var warning) && warning.ValueKind == JsonValueKind.Null;
+    }
+
+    // Bridge 0.13.1 keeps comparing the active file to the original /load target
+    // after a successful Save As. Recognize only that specific bridge diagnostic,
+    // never localized FM text. A changed bridge protocol must fail closed.
+    public static bool MatchesExport(JsonElement session, string? source, string destination)
+    {
+        if (string.IsNullOrEmpty(source) || source == destination || !MatchesFile(session, destination))
+        {
+            return false;
+        }
+        var diagnostic = $"The game opened {destination}, not the investigation copy /load asked for. It's the " +
+            "user's own save: write nothing, and leave quitting or playing it to whoever watches.";
+        return session.TryGetProperty("warning", out var warning) && warning.ValueKind == JsonValueKind.String &&
+               warning.GetString() == diagnostic &&
+               session.TryGetProperty("isInvestigationSave", out var copy) && copy.ValueKind == JsonValueKind.False &&
+               session.TryGetProperty("preferencesKept", out var kept) && kept.ValueKind == JsonValueKind.True &&
+               session.TryGetProperty("investigationSave", out var original) && original.ValueKind == JsonValueKind.String &&
+               original.GetString() == source &&
+               session.TryGetProperty("investigationSaveFile", out var file) && file.ValueKind == JsonValueKind.String &&
+               Path.GetFileName(file.GetString()) == source + ".fm";
+    }
+
+    private static bool MatchesFile(JsonElement session, string? expected)
+    {
         return !string.IsNullOrEmpty(expected) && session.ValueKind == JsonValueKind.Object &&
                session.TryGetProperty("loaded", out var loaded) && loaded.ValueKind == JsonValueKind.True &&
                session.TryGetProperty("loading", out var loading) && loading.ValueKind == JsonValueKind.False &&
-               session.TryGetProperty("warning", out var warning) && warning.ValueKind == JsonValueKind.Null &&
                session.TryGetProperty("loadedSave", out var file) && file.ValueKind == JsonValueKind.String &&
                file.GetString() == expected &&
                session.TryGetProperty("mostRecentSave", out var last) && last.ValueKind == JsonValueKind.String &&

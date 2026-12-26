@@ -91,6 +91,19 @@ wait for the progress panel to disappear and the expected destination to appear.
    check nor a successful dispatch proves the save is playable. The bridge protects preferences
    for its own load workflow only. Restore the original preferences after the test with FM closed.
 
+### After Save As from a supervised copy
+
+Bridge 0.13.1 compares the current filename to the original load request for the rest of the process.
+After Save As, the bridge can therefore report a filename mismatch. Check the source and destination
+independently. The plugin retains its own dispatch record only in the same live world. It requires
+the original supervised copy and retained preferences, both current names matching the requested
+destination, the exact known bridge diagnostic and an independently stable file.
+
+The resulting `exported` scope offers only an exit request on an unobstructed portal. It cannot save
+again. Only the two-option confirmation following that request can be answered within 60 seconds.
+Inspect the question and choose the exit option explicitly. New warnings, a different file or an
+unexpected prompt require inspection. The original bridge's own load and quit restrictions are unchanged.
+
 ## Boundaries
 
 - Generic control actions require an idle session. FM may report a loaded manager during initial database setup. The exception requires this process to have requested the club wizard, null current and recent save names, no load or warning in progress and an active setup panel. This panel is `GameCreationBackground` or, after the plugin clicks `AddNewManagerButtonGameStarted`, `ManagerCreationScreen`. A named save cannot use this exception. The regular bridge's match guard is unchanged.

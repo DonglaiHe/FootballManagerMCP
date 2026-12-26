@@ -6,6 +6,34 @@ namespace FootballManager.Tests;
 public class CareerSaveTests
 {
     [Fact]
+    public void A_verified_export_can_be_observed_without_unlocking_other_saves()
+    {
+        const string diagnostic = "The game opened Example B, not the investigation copy /load asked for. " +
+            "It's the user's own save: write nothing, and leave quitting or playing it to whoever watches.";
+        static JsonElement State(string? warning = diagnostic, string file = "Example B", bool kept = true,
+            bool loading = false, string recent = "Example B", string? path = "Example A.fm") =>
+            JsonSerializer.SerializeToElement(new
+            {
+                loaded = true, loading, warning, loadedSave = file, mostRecentSave = recent, preferencesKept = kept,
+                isInvestigationSave = false, investigationSave = "Example A", investigationSaveFile = path
+            });
+        static bool Matches(JsonElement session) => CareerSession.MatchesExport(session, "Example A", "Example B");
+        Assert.True(Matches(State()));
+        Assert.False(CareerSession.IsNamedWorld(State(), "Example B"));
+        Assert.False(CareerSession.IsTestCopy(State()));
+        Assert.False(CareerSession.CanSaveAs("exported", true));
+        Assert.False(Matches(State("Unexpected warning")));
+        Assert.False(Matches(State(null)));
+        Assert.False(Matches(State(file: "Other")));
+        Assert.False(Matches(State(recent: "Other")));
+        Assert.False(Matches(State(kept: false)));
+        Assert.False(Matches(State(loading: true)));
+        Assert.False(Matches(State(path: null)));
+        Assert.False(CareerSession.MatchesExport(State(), "Other", "Example B"));
+        Assert.False(CareerSession.MatchesExport(State(), "Example A", "Other"));
+    }
+
+    [Fact]
     public void Browser_requires_a_clear_portal_and_a_verified_local_destination()
     {
         string[] keys = ["GameWorldBackground", "PortalScreen", "SaveGameBrowser"];

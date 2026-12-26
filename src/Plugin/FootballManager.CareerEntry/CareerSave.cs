@@ -14,6 +14,7 @@ internal static class CareerSave
     private static IntPtr world;
     private static string? requested;
     private static string? source;
+    private static bool fromCopy;
     private static bool completed;
     private static SaveObservation observation = new();
     private static readonly string Games = Path.Combine(
@@ -39,6 +40,11 @@ internal static class CareerSave
         }
         if (requested != null)
         {
+            if (fromCopy && CareerSession.MatchesExport(session, source, requested))
+            {
+                completed = StableFile(requested);
+                return completed ? "exported" : "saving";
+            }
             if (CareerSession.IsNamedWorld(session, requested))
             {
                 completed = StableFile(requested);
@@ -62,7 +68,7 @@ internal static class CareerSave
     {
         requested = source = null;
         world = IntPtr.Zero;
-        setupSeen = completed = false;
+        setupSeen = completed = fromCopy = false;
     }
 
     private static string FileFor(string name) => Path.Combine(Games, name + ".fm");
@@ -190,6 +196,7 @@ internal static class CareerSave
         if (kind == "SaveGameAs")
         {
             source = session.GetProperty("loadedSave").GetString();
+            fromCopy = CareerSession.IsTestCopy(session);
             requested = name;
             observation = new SaveObservation();
             completed = false;

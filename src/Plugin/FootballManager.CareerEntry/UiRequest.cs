@@ -5,14 +5,14 @@ public sealed record UiRequest(
     string Op, string? Id = null, bool Apply = false, string? Value = null, int? Index = null,
     float? Delta = null, bool Horizontal = false, string? Name = null, string? Type = null,
     string? ClassName = null, string? Under = null, bool Controls = false, int Skip = 0, int Take = 60,
-    string? DialogId = null, bool IncludeMenu = false)
+    string? DialogId = null, bool IncludeMenu = false, string? SaveStep = null)
 {
     public const int MaxBytes = 8192;
 
     // Accept a stem only. A dot, a drive, a device or a directory must never reach FM.
     public static bool ValidSaveName(string? value)
     {
-        if (value is not { Length: >= 1 and <= 64 } || value.Trim() != value ||
+        if (value is not { Length: >= 1 and <= 63 } || value.Trim() != value ||
             !value.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_'))
         {
             return false;
@@ -24,6 +24,10 @@ public sealed record UiRequest(
 
     public string? Invalid()
     {
+        if (SaveStep != null && (Op != "saveAs" || SaveStep is not ("OpenSaveBrowser" or "SelectLocal" or "SetSaveName" or "SaveGameAs")))
+        {
+            return "Invalid save step.";
+        }
         if (Op == "dialog")
         {
             return !Apply && Id == null && DialogId == null ? null : "Dialog inspection is read-only.";

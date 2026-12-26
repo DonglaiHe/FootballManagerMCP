@@ -1,7 +1,9 @@
 using System.Text.Json;
 using FM.UI;
-using SI.Bindable.Reference.Core;
-using SI.Core;
+using Il2CppInterop.Runtime;
+using SI.Bindable;
+using SI.UI;
+using UnityEngine.UIElements;
 
 namespace FootballManager.CareerEntry;
 
@@ -92,7 +94,8 @@ internal static class CareerSave
 
     public static object Status() => new { requested, bytes = Size(), completed };
 
-    public static string Run(UiRequest request, JsonElement session, IntPtr background, UiHandles handles)
+    public static string Run(UiRequest request, JsonElement session, IntPtr background, UiHandles handles,
+        VisualElement? browser)
     {
         var name = request.Value!;
         var path = FileFor(name);
@@ -103,43 +106,98 @@ internal static class CareerSave
             return UiControls.Error("Expected an unused, non-reserved local save name.");
         }
 
-        // Use FM's own property keys, never translate the field names or send a desktop shortcut.
-        var fields = new Dictionary<string, uint>();
-        foreach (var entry in PropertyIdentifierSet.Instance.m_idToInfo)
+        // FM opens this browser itself on first entry. On later saves request
+        // the same browser using the menu command. Each apply performs one step.
+        var kind = "OpenSaveBrowser";
+        Action action;
+        if (browser == null)
         {
-            var key = entry.Value.Name;
-            if (key is "SelectedFileName" or "SelectedFolderName" or "SelectedFileType" or "SelectedSaveMethod" or "SelectedLoadScope")
+            // Unlike SaveGame, SaveGameAs always constructs a panel. The callback
+            // runs later, outside our exception boundary, so never pass a null reference.
+            var module = GlobalGameModule.Instance;
+            var panel = module == null ? null : module.m_saveGamePanel;
+            if (panel == null || !panel.RuntimeKeyIsValid())
             {
-                fields.Add(key, entry.Key);
+                return UiControls.Error("FM has no valid Save As panel. No menu command sent.");
             }
+            action = () => GlobalGameModule.ExecuteMenuAction(FMMenuOptionEvent.FMMenuOption.SaveGameAs, panel);
         }
-        if (fields.Count != 5)
+        else
         {
-            return UiControls.Error("Save record fields unavailable.");
+            var nodes = UiDialogs.Descendants(browser).Where(UiControls.Visible).ToList();
+            var destinations = nodes.Where(x => x.name == "dropdown-base-regular-row-template-trailing-icon" &&
+                x.TryCast<SIDropdown>() != null).ToArray();
+            var edits = nodes.Where(x => x.name == "EditBox" && x.TryCast<BindableTextEditBox>() != null).ToArray();
+            if (destinations.Length != 1 || edits.Length != 1)
+            {
+                return UiControls.Error("Check the file browser's location and filename controls.");
+            }
+            var location = destinations[0].Cast<SIDropdown>();
+            var field = edits[0].Cast<BindableTextEditBox>();
+            if (!location.enabledInHierarchy || !UiControls.Reachable(location) ||
+                location.ChoicesPending || location.IsOpen || location.ChoicesCount != 2 ||
+                !field.enabledInHierarchy || !UiControls.Reachable(field) || field.IsPassword || field.KeyboardSecure)
+            {
+                return UiControls.Error("Local save controls are not ready.");
+            }
+            var inputs = UiDialogs.Descendants(field).Where(x => x.TryCast<TextField>() != null).ToArray();
+            if (inputs.Length != 1 || inputs[0].Cast<TextField>().isPasswordField)
+            {
+                return UiControls.Error("Cannot verify the filename.");
+            }
+            var current = inputs[0].Cast<TextField>().value;
+            // The local destination has index zero. Check the cloud panel too, since
+            // the dropdown and its contents can refresh in different frames.
+            var cloud = nodes.Any(x => x.name == "cloud-space" || x.ClassListContains("game-concepts-cloud_small"));
+            kind = CareerSession.SaveStep(location.SelectedIndex, cloud, current, name);
+            if (kind == "SelectLocal")
+            {
+                action = () => location.TriggerSelectionEvent(0);
+            }
+            else if (kind == "SetSaveName")
+            {
+                if (UiActions.Prepare(field, "edit", new UiRequest("input", Value: name), out var edit) is { } error)
+                {
+                    return UiControls.Error(error);
+                }
+                action = edit!;
+            }
+            else if (kind == "SaveGameAs")
+            {
+                var buttons = nodes.Where(x => x.name == "button-primary-leading-icon-label" &&
+                    x.ClassListContains("buttons-button-primary-default") && x.TryCast<SIButton>() != null &&
+                    x.enabledInHierarchy && UiControls.Reachable(x)).ToArray();
+                if (buttons.Length != 1)
+                {
+                    return UiControls.Error("Expected one enabled Save button.");
+                }
+                action = () => buttons[0].Cast<SIButton>().SimulateButtonClick();
+            }
+            else
+            {
+                return UiControls.Error("Wait for the local destination to settle.");
+            }
         }
         var display = name + ".fm";
         if (!request.Apply)
         {
-            return JsonSerializer.Serialize(new { ok = true, preview = true, kind = "SaveGameAs", path = display });
+            return JsonSerializer.Serialize(new { ok = true, preview = true, kind, path = display });
         }
-        var record = new Record();
-        record.Add(fields["SelectedFileName"], TypedValue.Create(name));
-        record.Add(fields["SelectedFolderName"], TypedValue.Create(""));
-        record.Add(fields["SelectedFileType"], TypedValue.Create(".fm"));
-        record.Add(fields["SelectedSaveMethod"], TypedValue.Create(0));
-        record.Add(fields["SelectedLoadScope"], TypedValue.Create(0));
-        if (File.Exists(path) || Directory.Exists(path))
+        if (request.SaveStep != kind || File.Exists(path) || Directory.Exists(path))
         {
-            return UiControls.Error("A local save appeared during preparation.");
+            return UiControls.Error("The save step or file changed. Inspect again.");
         }
-        source = session.GetProperty("loadedSave").GetString();
-        requested = name;
-        observation = new SaveObservation();
-        completed = false;
-        world = background;
+        if (kind == "SaveGameAs")
+        {
+            source = session.GetProperty("loadedSave").GetString();
+            requested = name;
+            observation = new SaveObservation();
+            completed = false;
+            world = background;
+        }
         UiDialogs.Invalidate();
         handles.Invalidate();
-        SaveGameHandlerModule.DoSaveGame(record);
-        return JsonSerializer.Serialize(new { ok = true, dispatched = true, path = display });
+        action();
+        return JsonSerializer.Serialize(new { ok = true, dispatched = true, kind, path = display });
     }
 }

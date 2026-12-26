@@ -4,6 +4,38 @@ namespace FootballManager.CareerEntry;
 
 internal static class CareerSession
 {
+    public static bool SaveBrowserOnly(string[] panels) =>
+        panels.Count(x => x == "SaveGameBrowser") == 1 &&
+        PortalOnly(panels.Where(x => x != "SaveGameBrowser").ToArray());
+
+    public static string SaveStep(int location, bool cloud, string? current, string name) =>
+        (location, cloud) switch
+        {
+            (1, true) => "SelectLocal",
+            (0, false) when current == name => "SaveGameAs",
+            (0, false) => "SetSaveName",
+            _ => "Wait"
+        };
+
+    public static bool IsAppearanceBack(string name, string? parent, string? container) =>
+        name == "buttons-button-base-default" && parent == "reset-changes-button" && container == "save-reset-buttons";
+
+    public static bool IsWelcome(string scope, string[] panels) =>
+        scope == "new" && panels.Count(x => x == "GameCreationLoadingScreen") == 1 &&
+        panels.Count(x => x == "GameWorldBackground") == 1 &&
+        panels.All(x => x is "GameCreationLoadingScreen" or "GameWorldBackground" or "OverviewTitleBar"
+            or "PortalScreen" or "Watermark" or "GameVersion");
+
+    // The standalone editor replaces the whole setup background. Only expose its
+    // Back button on this exact layout, never the general editor write permission.
+    public static bool CanReturnFromAppearance(JsonElement session, bool openedHere, string[] panels)
+    {
+        return MayUseSetup(session, openedHere, panels.Count(x => x == "ManagerCreationScreen") == 1) &&
+               panels.Contains("IntroPanelBackground") &&
+               panels.All(x => x is "IntroPanelBackground" or "ManagerCreationScreen" or "Watermark"
+                   or "GameVersion" or "ManagerCreationCloseConfirmWindow");
+    }
+
     public static bool KeepManagerEditor(bool requested, bool selecting, bool idle) =>
         requested && !selecting && !idle;
 
@@ -16,7 +48,7 @@ internal static class CareerSession
 
     public static string? Blocker(string scope, string[] panels, bool portal)
     {
-        if (panels.Contains("ApplicationProgressPanel"))
+        if (panels.Any(x => x is "ApplicationProgressPanel" or "LoadingScreen"))
         {
             return "progress";
         }
@@ -24,7 +56,7 @@ internal static class CareerSession
         {
             return scope;
         }
-        if (panels.Any(x => IsSetupDialog(x) || x is "GenericModalDialog" or "TutorialDialog"))
+        if (IsWelcome(scope, panels) || panels.Any(x => IsSetupDialog(x) || x is "GenericModalDialog" or "TutorialDialog"))
         {
             return "dialog";
         }

@@ -6,6 +6,66 @@ namespace FootballManager.Tests;
 public class CareerSaveTests
 {
     [Fact]
+    public void Browser_requires_a_clear_portal_and_a_verified_local_destination()
+    {
+        string[] keys = ["GameWorldBackground", "PortalScreen", "SaveGameBrowser"];
+        Assert.True(CareerSession.SaveBrowserOnly(keys));
+        Assert.False(CareerSession.SaveBrowserOnly([.. keys, "GenericModalDialog"]));
+        Assert.False(CareerSession.SaveBrowserOnly([.. keys, "SaveGameBrowser"]));
+        Assert.False(CareerSession.SaveBrowserOnly(["SaveGameBrowser"]));
+        Assert.Equal("SelectLocal", CareerSession.SaveStep(1, true, "Fixture", "Fixture"));
+        Assert.Equal("Wait", CareerSession.SaveStep(0, true, "Fixture", "Fixture"));
+        Assert.Equal("Wait", CareerSession.SaveStep(1, false, "Fixture", "Fixture"));
+        Assert.Equal("Wait", CareerSession.SaveStep(-1, false, "Fixture", "Fixture"));
+        Assert.Equal("SetSaveName", CareerSession.SaveStep(0, false, "Other", "Fixture"));
+        Assert.Equal("SaveGameAs", CareerSession.SaveStep(0, false, "Fixture", "Fixture"));
+        Assert.NotNull(new UiRequest("saveAs", Value: "Example", SaveStep: "Delete").Invalid());
+        Assert.NotNull(new UiRequest("screen", SaveStep: "SelectLocal").Invalid());
+        Assert.False(UiRequest.ValidSaveName(new string('x', 64)));
+    }
+
+    [Fact]
+    public void The_footer_back_button_and_the_reset_button_share_a_name()
+    {
+        const string button = "buttons-button-base-default";
+        Assert.True(CareerSession.IsAppearanceBack(button, "reset-changes-button", "save-reset-buttons"));
+        Assert.False(CareerSession.IsAppearanceBack(button, null, "save-reset-buttons"));
+        Assert.False(CareerSession.IsAppearanceBack(button, "reset-changes-button", "Other"));
+    }
+
+    [Fact]
+    public void Welcome_needs_the_new_world_and_no_competing_prompt()
+    {
+        string[] keys = ["GameWorldBackground", "PortalScreen", "GameCreationLoadingScreen", "OverviewTitleBar"];
+        Assert.True(CareerSession.IsWelcome("new", keys));
+        Assert.Equal("dialog", CareerSession.Blocker("new", keys, false));
+        Assert.False(CareerSession.IsWelcome("saved", keys));
+        Assert.False(CareerSession.IsWelcome("protected", keys));
+        Assert.False(CareerSession.IsWelcome("new", [.. keys, "GameCreationLoadingScreen"]));
+        Assert.False(CareerSession.IsWelcome("new", [.. keys, "GenericModalDialog"]));
+        Assert.False(CareerSession.IsWelcome("new", [.. keys, "Unexpected"]));
+        Assert.False(CareerSession.IsWelcome("new", ["PortalScreen", "GameWorldBackground"]));
+    }
+
+    [Fact]
+    public void Appearance_back_is_independent_of_the_editor_flag_but_never_runs_on_a_loaded_file()
+    {
+        static JsonElement Session(string? file = null, bool loading = false) =>
+            JsonSerializer.SerializeToElement(new
+            {
+                loaded = true, loading, warning = (string?)null, loadedSave = file, mostRecentSave = file
+            });
+        string[] panels = ["IntroPanelBackground", "ManagerCreationScreen", "GameVersion"];
+        Assert.True(CareerSession.CanReturnFromAppearance(Session(), true, panels));
+        Assert.True(CareerSession.CanReturnFromAppearance(Session(), true, [.. panels, "ManagerCreationCloseConfirmWindow"]));
+        Assert.False(CareerSession.CanReturnFromAppearance(Session(), false, panels));
+        Assert.False(CareerSession.CanReturnFromAppearance(Session("Fixture"), true, panels));
+        Assert.False(CareerSession.CanReturnFromAppearance(Session(loading: true), true, panels));
+        Assert.False(CareerSession.CanReturnFromAppearance(Session(), true, [.. panels, "Other"]));
+        Assert.False(CareerSession.CanReturnFromAppearance(Session(), true, [.. panels, "ManagerCreationScreen"]));
+    }
+
+    [Fact]
     public void A_round_trip_through_persona_pages_keeps_the_appearance_grant_until_the_picker()
     {
         var editor = CareerSession.KeepManagerEditor(true, selecting: false, idle: false);
@@ -37,6 +97,7 @@ public class CareerSaveTests
     public void Panel_keys_distinguish_loading_from_an_idle_session()
     {
         Assert.Equal("progress", CareerSession.Blocker("idle", ["ApplicationProgressPanel"], false));
+        Assert.Equal("progress", CareerSession.Blocker("idle", ["MainMenu", "LoadingScreen"], false));
         Assert.Equal("dialog", CareerSession.Blocker("idle", ["GameCreationLoadDataBaseDialogScreen"], false));
         Assert.Equal("dialog", CareerSession.Blocker("idle", ["AddNationsModal"], false));
         Assert.Equal("outsidePortal", CareerSession.Blocker("new", ["Other"], false));

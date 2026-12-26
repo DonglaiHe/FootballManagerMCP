@@ -49,6 +49,13 @@ preferences and a loaded session without warnings or loading. Verify the team, d
 Regular saves do not receive menu actions or dialog writes. On the verified copy, only tutorial and generic
 modal responses are enabled. No generic UI write permission is conferred by the menu.
 
+When a new manager appearance editor replaces setup, `get_dialog(includeMenu=true)` can return a
+`ManagerAppearanceMenu` with a Back action. It requires the exact footer hierarchy because the reset
+and back buttons share a name. Answer any subsequent close prompt separately. A setup started by this
+process can also expose the welcome card as `GameCreationLoadingScreen`. The only offered option is
+the card's own reachable `continue-button`. The background ribbon has a different button of the same
+name. Calling the general Continue tool is not part of the welcome workflow.
+
 ## Page status and new local saves
 
 `get_screen` returns panel keys, the session scope, a blocker when known, candidate tools and the
@@ -59,12 +66,22 @@ wait for the progress panel to disappear and the expected destination to appear.
 1. Verify the original files and back up the recent-save preferences before creating a new career.
    Only proceed on a dedicated test career. A new career must originate from the wizard and manager
    picker in this process. An investigation copy must meet the bridge checks described above.
-2. At an unobstructed portal, preview `save_game_as` with a new local name such as `Example 01`.
-   The name can contain letters, decimal digits, spaces, hyphens and underscores, up to 64 UTF-16
-   code units. Omit the extension. Choose a unique name and keep other programs from writing to the
-   games folder during the operation. FM owns file creation, so a preflight is not an atomic reservation.
-3. With permission, use the same name and `apply=true` once. The command dispatches an FM save
-   record for the default local games folder. It never selects a cloud destination or an existing file.
+2. On the portal or the first-save browser, preview `save_game_as` with a new local `name` such as
+   `Example 01`. Use letters, decimal digits, spaces, hyphens or underscores, up to 63 UTF-16 code units.
+   Omit the extension. Choose a unique name and keep other programs from writing to the games folder.
+   FM creates the file, so preflight cannot atomically reserve the name.
+3. Each preview returns the current `kind`. After review, supply that exact value as `step`, the
+   same name and `apply=true`. Wait for FM to refresh and preview again after each preparatory step.
+   Stop if a step repeats, the browser changes unexpectedly, or dispatch has an uncertain outcome.
+
+   | Step | Action |
+   | --- | --- |
+   | `OpenSaveBrowser` | Request Save As from an unobstructed portal. First entry can open the browser automatically. |
+   | `SelectLocal` | Switch from the cloud to the local destination. |
+   | `SetSaveName` | Replace the editable filename after verifying local selection. |
+   | `SaveGameAs` | Recheck the name and destination, then press the unique Save button once. |
+
+   An overwrite prompt is unexpected. Do not confirm it. This tool never requests deletion.
 4. Check `get_screen` until both the current name and the new file agree. Two observations at least
    1.5 seconds apart must match in size and write time and permit exclusive read access. A result
    of `saving` calls for observation only. An error or timeout requires inspection before another write.

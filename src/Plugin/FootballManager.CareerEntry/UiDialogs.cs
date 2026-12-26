@@ -24,23 +24,26 @@ internal static class UiDialogs
         }
         var panels = roots.Where(x => x != null).SelectMany(x => Panels(x!)).ToList();
         var keys = panels.Select(x => x.name).ToArray();
+        var appearance = CareerSession.CanReturnFromAppearance(session, CareerButton.OpenedHere, keys);
         var background = panels.Where(x => x.name == "GameWorldBackground").ToArray();
         var world = background.Length == 1 ? background[0].Pointer : IntPtr.Zero;
         var scope = CareerSave.Scope(session, world, setup);
+        var welcome = CareerSession.IsWelcome(scope, keys);
         var copy = scope == "investigation";
         var portal = CareerSession.PortalOnly(keys) &&
             panels.Any(x => x.name == "PortalScreen" && UiControls.Reachable(x));
-        var canSave = CareerSession.CanSaveAs(scope, portal);
+        var browser = CareerSession.SaveBrowserOnly(keys) ? panels.Single(x => x.name == "SaveGameBrowser") : null;
+        var canSave = CareerSession.CanSaveAs(scope, portal || browser != null);
         if (request.Op == "saveAs")
         {
-            return canSave ? CareerSave.Run(request, session, world, controls) :
-                UiControls.Error("Save As requires an unobstructed portal on a verified career.");
+            return canSave ? CareerSave.Run(request, session, world, controls, browser) :
+                UiControls.Error("Save As requires a clear portal or save browser on a verified career.");
         }
         if (request.Op == "screen")
         {
-            var dialogs = keys.Where(IsDialog).ToArray();
+            var dialogs = keys.Where(x => IsDialog(x) || (welcome && x == "GameCreationLoadingScreen")).ToArray();
             var actions = new List<string> { "ui_inspect" };
-            if (dialogs.Length > 0 || (portal && scope is "saved" or "investigation"))
+            if (dialogs.Length > 0 || appearance || (portal && scope is "saved" or "investigation"))
             {
                 actions.Add("get_dialog");
             }
@@ -48,7 +51,7 @@ internal static class UiDialogs
             {
                 actions.Add("save_game_as");
             }
-            var blocker = CareerSession.Blocker(scope, keys, portal);
+            var blocker = canSave && browser != null ? null : CareerSession.Blocker(scope, keys, portal);
             if (blocker == null && scope == "idle" && keys.Contains("MainMenu") && !CareerButton.OpenedHere)
             {
                 actions.Add("open_club_career_wizard");
@@ -69,13 +72,21 @@ internal static class UiDialogs
         var allowed = false;
         foreach (var panel in panels)
         {
-            if (!IsDialog(panel.name))
+            var firstDay = welcome && panel.name == "GameCreationLoadingScreen";
+            if (!firstDay && !IsDialog(panel.name))
             {
                 continue;
             }
             var children = Descendants(panel).Where(UiControls.Visible).ToList();
-            var buttons = children.Where(x => x.TryCast<SIButton>() != null &&
+            // Both the ribbon and the welcome card have a continue-button. Never
+            // send a global Continue event, which can advance the simulation.
+            var buttons = children.Where(x => (!firstDay || x.name == "continue-button") &&
+                x.TryCast<SIButton>() != null &&
                 x.enabledInHierarchy && UiControls.Reachable(x)).ToList();
+            if (firstDay && buttons.Count != 1)
+            {
+                return Refuse("Wait for a unique, reachable career welcome button.");
+            }
             if (buttons.Count == 0)
             {
                 continue;
@@ -86,6 +97,7 @@ internal static class UiDialogs
             }
             panelName = panel.name;
             allowed = setup || CareerSession.IsIdle(session) ||
+                (appearance && panelName == "ManagerCreationCloseConfirmWindow") ||
                 (scope is "saved" or "investigation" && panelName is "GenericModalDialog" or "TutorialDialog") ||
                 (scope == "new" && !CareerSession.IsSetupDialog(panelName));
             stamp.Add(UiControls.Identity(panel, null));
@@ -98,6 +110,23 @@ internal static class UiDialogs
             }
         }
 
+        if (panelName == null && menuRequested && appearance && !keys.Contains("ManagerCreationCloseConfirmWindow"))
+        {
+            var editor = panels.Single(x => x.name == "ManagerCreationScreen");
+            var back = Descendants(editor).Where(x => CareerSession.IsAppearanceBack(x.name, x.parent?.name, x.parent?.parent?.name) &&
+                x.TryCast<SIButton>() != null && UiControls.Visible(x) && x.enabledInHierarchy &&
+                UiControls.Reachable(x)).ToArray();
+            if (back.Length != 1)
+            {
+                return Refuse("No unique manager editor back action.");
+            }
+            menu = allowed = true;
+            panelName = "ManagerAppearanceMenu";
+            stamp.Add(UiControls.Identity(back[0], null));
+            options.Add(("Back", "Return from manager appearance", () =>
+                back[0].Cast<SIButton>().SimulateButtonClick()));
+        }
+
         // Only the supervised copy offers an in-place save. Fresh saves can request the exit prompt.
         if (panelName == null && menuRequested && (copy || scope == "saved") && portal)
         {
@@ -108,10 +137,10 @@ internal static class UiDialogs
             if (copy)
             {
                 options.Add(("SaveGame", "Save the investigation copy", () =>
-                    Execute(FMMenuOption.SaveGame)));
+                    GlobalGameModule.ExecuteMenuAction(FMMenuOption.SaveGame, default)));
             }
             options.Add(("QuitGameAndExit", "Request exit from the current test career", () =>
-                Execute(FMMenuOption.QuitGameAndExit)));
+                GlobalGameModule.ExecuteMenuAction(FMMenuOption.QuitGameAndExit, default)));
         }
 
         if (panelName == null)
@@ -157,11 +186,7 @@ internal static class UiDialogs
     }
 
     private static bool IsDialog(string name) => CareerSession.IsSetupDialog(name) ||
-        name is "GenericModalDialog" or "TutorialDialog" or "WelcomeScreen" or "WelcomeDialog"
-        or "GameCreationWelcomeScreen" or "WelcomeToClubScreen" or "NewCareerWelcomeScreen"
-        or "WelcomeToClubDialog" or "CareerWelcomeScreen" or "ManagerWelcomeScreen";
-
-    private static void Execute(FMMenuOption option) => GlobalGameModule.ExecuteMenuAction(option, default);
+        name is "GenericModalDialog" or "TutorialDialog";
 
     private static string Refuse(string reason)
     {
@@ -184,7 +209,7 @@ internal static class UiDialogs
     private static IEnumerable<VisualElement> Panels(VisualElement root) =>
         Descendants(root).Where(x => x.GetIl2CppType().Name == "Panel" && UiControls.Visible(x));
 
-    private static IEnumerable<VisualElement> Descendants(VisualElement node)
+    internal static IEnumerable<VisualElement> Descendants(VisualElement node)
     {
         var children = node.hierarchy;
         for (var i = 0; i < children.childCount; ++i)

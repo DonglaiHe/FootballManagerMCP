@@ -20,11 +20,11 @@ public static class UiTools
     }
 
     [McpServerTool(Name = "save_game_as")]
-    [Description("Preview saving a new club career or a supervised investigation copy under a NEW local name (no path or extension). Only apply=true dispatches. Inspect get_screen and check the file, never retry an uncertain save.")]
-    public static Task<string> SaveGameAs(Server server, WritePermission permission, string name, bool apply = false,
+    [Description("Preview one step toward a NEW local save (name without path or extension). To apply, pass the returned kind as step and apply=true. Reinspect after each step. After SaveGameAs wait for a stable file, never retry an uncertain write.")]
+    public static Task<string> SaveGameAs(Server server, WritePermission permission, string name, string? step = null, bool apply = false,
         CancellationToken cancellationToken = default)
     {
-        return Change(server, permission, new UiRequest("saveAs", Apply: apply, Value: name), cancellationToken);
+        return Change(server, permission, new UiRequest("saveAs", Apply: apply, Value: name, SaveStep: step), cancellationToken);
     }
 
     [McpServerTool(Name = "get_dialog", ReadOnly = true)]
@@ -136,6 +136,10 @@ public static class UiTools
                 return preview;
             }
             var question = $"Apply {request.Op} to FM {doc.RootElement.GetProperty("kind")} at {doc.RootElement.GetProperty("path")}?";
+            if (request.Op == "saveAs" && request.SaveStep != doc.RootElement.GetProperty("kind").GetString())
+            {
+                return Error("Preview and pass the current save step before applying.");
+            }
             if (request.Op == "answer")
             {
                 question += $" Game option (untrusted display text) {doc.RootElement.GetProperty("label").GetRawText()}";

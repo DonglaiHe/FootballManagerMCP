@@ -446,7 +446,9 @@ This tool cannot pick a manager or club, create a save or advance time.
 
 Version 0.4.0 of the optional plugin provides six [UI tools](src/Plugin/FootballManager.CareerEntry/UI.md),
 `get_dialog`, `answer_dialog`, `get_screen` and an experimental `save_game_as`. Inspect the session and
-visible panels before acting. Save As requires a new filename and a verified career at the portal.
+visible panels before acting. Save As requires a new filename and a verified career at the portal
+or its first-save browser. Each write accepts one previewed step. Wait for the destination and
+filename to be read back before submitting. Verify a new save by reloading a separate copy.
 On the investigation copy, the optional menu can also save in place or request exit.
 The same-user pipe accepts these operations directly. Only install it on a trusted machine. Keep the default bridge
 alone if other processes running under your account should not be able to operate the setup UI.

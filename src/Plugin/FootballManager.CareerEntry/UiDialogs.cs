@@ -35,6 +35,14 @@ internal static class UiDialogs
             panels.Any(x => x.name == "PortalScreen" && UiControls.Reachable(x));
         var browser = CareerSession.SaveBrowserOnly(keys) ? panels.Single(x => x.name == "SaveGameBrowser") : null;
         var canSave = CareerSession.CanSaveAs(scope, portal || browser != null);
+        if (request.Op is "tacticSetup" or "selectTactic")
+        {
+            return TacticSetup.Run(request, session, panels, copy, controls);
+        }
+        if (request.Apply)
+        {
+            TacticSetup.Invalidate();
+        }
         if (request.Op is "message" or "openMessage")
         {
             return MessageScreen.Run(request, session, panels, copy, portal, controls, message);

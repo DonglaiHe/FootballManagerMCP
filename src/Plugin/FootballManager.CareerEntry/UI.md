@@ -55,6 +55,29 @@ optional plugin, the following operations navigate without submitting a direct r
    both formations. Opening a panel is not a completed reply. Recheck `mustReply` and
    the date. Do not send a global Continue to dismiss a panel.
 
+## First tactic on a supervised copy (0.5.2)
+
+When no slot exists, `set_tactic` cannot create one. Open the planner through the
+message workflow above and check the available styles and formations with
+`get_tactic_options`. Decide on both phases before confirming.
+
+1. Call `get_tactic_setup` in the unobstructed planner. Each option belongs to
+   the current creation tile. `Reveal` scrolls to a radio button, `Choose`
+   selects a control and `WizardButton` can move between pages or commit the tactic.
+2. Preview `select_tactic_setup(setupId, optionId)`. Check the kind and label.
+   With permission, apply once using the same IDs and `apply=true`. Inspect again.
+   Selected options, stale IDs and extra panels are refused.
+3. Verify the active slot, style key and both formation keys with `get_tactics`.
+   Check `get_inbox` separately. A tutorial may require the dialog workflow.
+4. With the creation tile gone, the planner may offer only `Back`. If a lone
+   introduction card remains, inspect the original message again. Only
+   `BackToPortal` is offered on that card after `OpenTactics`. Verify the clear
+   portal before doing anything else.
+
+Tested on FM 27.2.1 (Xbox PC, Chinese UI) with the 0.13.1 bridge. The test
+covered a new tactic and returning to the portal. It did not exercise all
+formations, off-screen scrolling, role assignment or match controls.
+
 ## Dialogs and the investigation menu
 
 Use `get_dialog` to read a supported confirmation or tutorial. A successful reply with `present=false` only

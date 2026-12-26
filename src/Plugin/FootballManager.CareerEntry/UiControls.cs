@@ -42,7 +42,7 @@ internal static class UiControls
         requestedEditor = CareerSession.KeepManagerEditor(requestedEditor, selecting, CareerSession.IsIdle(session));
         var setup = CareerButton.OpenedHere && CareerSession.MayUseSetup(session, true,
             roots.Any(x => HasPanel(x, null)));
-        if (request.Op is "dialog" or "answer" or "screen" or "saveAs" or "message" or "openMessage")
+        if (request.Op is "dialog" or "answer" or "screen" or "saveAs" or "message" or "openMessage" or "tacticSetup" or "selectTactic")
         {
             return UiDialogs.Run(roots, request, session, setup, Handles, actions);
         }

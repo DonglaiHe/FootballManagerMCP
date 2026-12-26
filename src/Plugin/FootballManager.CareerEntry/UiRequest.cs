@@ -24,6 +24,16 @@ public sealed record UiRequest(
 
     public string? Invalid()
     {
+        if (Op == "tacticSetup")
+        {
+            return this == new UiRequest(Op) ? null : "Tactic setup inspection takes no arguments.";
+        }
+        if (Op == "selectTactic")
+        {
+            return Guid.TryParseExact(Id, "N", out _) && Guid.TryParseExact(DialogId, "N", out _) &&
+                   this == new UiRequest(Op, Id, Apply, DialogId: DialogId)
+                ? null : "Use the setup and option IDs from get_tactic_setup.";
+        }
         if (Op is "message" or "openMessage" || MessageId != null)
         {
             if (MessageId is not > 0 || Value != null || Name != null || Type != null || Under != null ||

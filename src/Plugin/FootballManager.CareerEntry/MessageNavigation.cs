@@ -13,6 +13,12 @@ internal static class MessageNavigation
         panels.Count(x => x == "TacticsIntroductionDynamicCard") == 1 &&
         MessagePanel(panels.Where(x => x != "TacticsIntroductionDynamicCard").ToArray());
 
+    // After leaving the planner FM can remove the message panel but leave its card on the portal.
+    public static bool ReturnedCard(string[] panels, int opened, int requested, string? step) =>
+        opened == requested && requested > 0 && step == "OpenTactics" &&
+        panels.Count(x => x == "TacticsIntroductionDynamicCard") == 1 &&
+        CareerSession.PortalOnly(panels.Where(x => x != "TacticsIntroductionDynamicCard").ToArray());
+
     public static string? CardButton(string name, string eventType, bool tacticsTile) =>
         (name, eventType, tacticsTile) switch
         {

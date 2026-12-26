@@ -44,6 +44,18 @@ public class MessageScreenTests
     }
 
     [Fact]
+    public void Returning_from_the_planner_can_leave_just_the_card_on_the_portal()
+    {
+        string[] keys = ["GameWorldBackground", "PortalScreen", "TacticsIntroductionDynamicCard"];
+        Assert.True(MessageNavigation.ReturnedCard(keys, 4, 4, "OpenTactics"));
+        Assert.False(MessageNavigation.ReturnedCard(keys, 4, 5, "OpenTactics"));
+        Assert.False(MessageNavigation.ReturnedCard(keys, 4, 4, "StartTacticsInduction"));
+        Assert.False(MessageNavigation.ReturnedCard([.. keys, "Modal"], 4, 4, "OpenTactics"));
+        Assert.False(MessageNavigation.ReturnedCard([.. keys, keys[2]], 4, 4, "OpenTactics"));
+        Assert.False(MessageNavigation.ReturnedCard([.. keys, "PortalMessagesTool"], 4, 4, "OpenTactics"));
+    }
+
+    [Fact]
     public void The_tactics_tile_excludes_its_nested_buttons()
     {
         Assert.Equal("OpenTactics", MessageNavigation.CardButton("layout-tile-interaction-button", "OpenPanelEventContext", true));

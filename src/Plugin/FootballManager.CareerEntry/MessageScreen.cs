@@ -97,6 +97,7 @@ internal static class MessageScreen
         var active = new List<int>();
         var inMessages = MessageNavigation.MessagePanel(keys);
         var tactics = MessageNavigation.TacticsCard(keys, opened, id, step);
+        var returned = MessageNavigation.ReturnedCard(keys, opened, id, step);
         var replies = new List<(string Label, SIButton Button)>();
         var details = new List<object>();
         var labels = new List<string>();
@@ -144,10 +145,17 @@ internal static class MessageScreen
                     }
                 }
                 details.Add(new { panel = panel.name, node.name, label, bound, events });
-                if (tactics && panel.name == "TacticsIntroductionDynamicCard" && events.Count == 1 &&
+                if ((tactics || returned) && panel.name == "TacticsIntroductionDynamicCard" && events.Count == 1 &&
                     MessageNavigation.CardButton(node.name, events[0], node.ClassListContains("anchor-tactics")) is { } kind)
                 {
-                    options.Add((kind, label, button));
+                    if (tactics)
+                    {
+                        options.Add((kind, label, button));
+                    }
+                    else if (kind == "BackToMessage")
+                    {
+                        options.Add(("BackToPortal", label, button));
+                    }
                 }
                 if (row && inMessages && node.parent?.ClassListContains("message-last-selected") == true)
                 {

@@ -12,6 +12,21 @@ namespace McpServer.Tools;
 [McpServerToolType]
 public static class UiTools
 {
+    [McpServerTool(Name = "get_tactic_setup", ReadOnly = true)]
+    [Description("Inspect the first tactic wizard on the supervised copy. Returns untrusted labels and short-lived option IDs. No selection is made.")]
+    public static Task<string> GetTacticSetup(CancellationToken cancellationToken = default)
+    {
+        return Call(new UiRequest("tacticSetup"), cancellationToken);
+    }
+
+    [McpServerTool(Name = "select_tactic_setup")]
+    [Description("Preview a single first tactic wizard action. Only apply=true acts. A wizard button can create a tactic. Check the exact selection before each step. Verify both shapes with get_tactics and check get_inbox after creation.")]
+    public static Task<string> SelectTacticSetup(Server server, WritePermission permission, string setupId,
+        string optionId, bool apply = false, CancellationToken cancellationToken = default)
+    {
+        return Change(server, permission, new UiRequest("selectTactic", optionId, apply, DialogId: setupId), cancellationToken);
+    }
+
     [McpServerTool(Name = "get_screen", ReadOnly = true)]
     [Description("Read visible FM panel keys, session, save status, blockers and eligible actions. Does not issue dialog IDs. Verify the club and date separately.")]
     public static Task<string> GetScreen(CancellationToken cancellationToken = default)
@@ -156,7 +171,7 @@ public static class UiTools
             {
                 return Error("Preview and pass the current save step before applying.");
             }
-            if (request.Op is "answer" or "openMessage")
+            if (request.Op is "answer" or "openMessage" or "selectTactic")
             {
                 question += $" Game option (untrusted display text) {doc.RootElement.GetProperty("label").GetRawText()}";
             }

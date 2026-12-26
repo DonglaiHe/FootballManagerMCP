@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <Compile Include="../../src/Plugin/FootballManager.CareerEntry/CareerSession.cs" Link="CareerSession.cs" />
+    <Compile Include="../../src/Plugin/FootballManager.CareerEntry/SaveObservation.cs" Link="SaveObservation.cs" />
     <Compile Include="../../src/Plugin/FootballManager.CareerEntry/UiHandles.cs" Link="UiHandles.cs" />
     <Compile Include="../../src/Plugin/FootballManager.CareerEntry/DialogTicket.cs" Link="DialogTicket.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />

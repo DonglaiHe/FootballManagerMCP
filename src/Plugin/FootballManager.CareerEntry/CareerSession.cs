@@ -4,6 +4,52 @@ namespace FootballManager.CareerEntry;
 
 internal static class CareerSession
 {
+    public static bool KeepManagerEditor(bool requested, bool selecting, bool idle) =>
+        requested && !selecting && !idle;
+
+    public static bool IsManagerStart(bool selecting, string name) =>
+        selecting && name == "button-primary-trailing-icon-label";
+
+    public static bool IsSetupDialog(string name) => name is "ManagerCreationCloseConfirmWindow"
+        or "GameCreationCancelConfirmWindow" or "GameCreationAdvancedSetupConfirmWindow"
+        or "GameCreationLoadDataBaseDialogScreen" or "AddNationsModal";
+
+    public static string? Blocker(string scope, string[] panels, bool portal)
+    {
+        if (panels.Contains("ApplicationProgressPanel"))
+        {
+            return "progress";
+        }
+        if (scope is "protected" or "saving")
+        {
+            return scope;
+        }
+        if (panels.Any(x => IsSetupDialog(x) || x is "GenericModalDialog" or "TutorialDialog"))
+        {
+            return "dialog";
+        }
+        return !portal && scope is "new" or "saved" or "investigation" ? "outsidePortal" : null;
+    }
+
+    public static bool IsNamedWorld(JsonElement session, string? expected)
+    {
+        return !string.IsNullOrEmpty(expected) && session.ValueKind == JsonValueKind.Object &&
+               session.TryGetProperty("loaded", out var loaded) && loaded.ValueKind == JsonValueKind.True &&
+               session.TryGetProperty("loading", out var loading) && loading.ValueKind == JsonValueKind.False &&
+               session.TryGetProperty("warning", out var warning) && warning.ValueKind == JsonValueKind.Null &&
+               session.TryGetProperty("loadedSave", out var file) && file.ValueKind == JsonValueKind.String &&
+               file.GetString() == expected &&
+               session.TryGetProperty("mostRecentSave", out var last) && last.ValueKind == JsonValueKind.String &&
+               last.GetString() == expected;
+    }
+
+    public static bool CanSaveAs(string scope, bool portal) =>
+        portal && scope is "new" or "investigation" or "saved";
+
+    public static bool PortalOnly(string[] panels) =>
+        panels.Count(x => x == "PortalScreen") == 1 && panels.Count(x => x == "GameWorldBackground") == 1 &&
+        panels.All(x => x is "GameWorldBackground" or "OverviewTitleBar" or "PortalScreen" or "Watermark" or "GameVersion");
+
     // The standalone manager editor replaces the game creation background entirely.
     public static bool IsSetupPanel(string? name, bool requestedEditor) =>
         name == "GameCreationBackground" || (requestedEditor && name == "ManagerCreationScreen");

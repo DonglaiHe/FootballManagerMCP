@@ -1,0 +1,109 @@
+using System.Text.Json;
+using FootballManager.CareerEntry;
+
+namespace FootballManager.Tests;
+
+public class CareerSaveTests
+{
+    [Fact]
+    public void A_round_trip_through_persona_pages_keeps_the_appearance_grant_until_the_picker()
+    {
+        var editor = CareerSession.KeepManagerEditor(true, selecting: false, idle: false);
+        Assert.True(CareerSession.IsSetupPanel("ManagerCreationScreen", editor));
+        Assert.False(CareerSession.KeepManagerEditor(editor, selecting: true, idle: false));
+        Assert.False(CareerSession.KeepManagerEditor(editor, selecting: false, idle: true));
+        Assert.False(CareerSession.KeepManagerEditor(false, selecting: false, idle: false));
+        Assert.False(CareerSession.IsManagerStart(false, "button-primary-trailing-icon-label"));
+        Assert.False(CareerSession.IsManagerStart(true, "AddNewManagerButtonGameStarted"));
+        Assert.True(CareerSession.IsManagerStart(true, "button-primary-trailing-icon-label"));
+    }
+
+    [Fact]
+    public void Stable_save_requires_two_matching_samples_after_the_last_write()
+    {
+        var save = new SaveObservation();
+        Assert.False(save.Ready(0, 1, 1, true));
+        Assert.False(save.Ready(1, 2, 2000, true));
+        Assert.False(save.Ready(3, 2, 4000, true));
+        Assert.False(save.Ready(3, 3, 6000, true));
+        Assert.False(save.Ready(3, 3, 8000, false));
+        Assert.False(save.Ready(3, 3, 10000, true));
+        Assert.False(save.Ready(3, 3, 11499, true));
+        Assert.True(save.Ready(3, 3, 11500, true));
+        Assert.False(save.Ready(3, 3, 1, true));
+    }
+
+    [Fact]
+    public void Panel_keys_distinguish_loading_from_an_idle_session()
+    {
+        Assert.Equal("progress", CareerSession.Blocker("idle", ["ApplicationProgressPanel"], false));
+        Assert.Equal("dialog", CareerSession.Blocker("idle", ["GameCreationLoadDataBaseDialogScreen"], false));
+        Assert.Equal("dialog", CareerSession.Blocker("idle", ["AddNationsModal"], false));
+        Assert.Equal("outsidePortal", CareerSession.Blocker("new", ["Other"], false));
+        Assert.Equal("protected", CareerSession.Blocker("protected", [], true));
+        Assert.Null(CareerSession.Blocker("new", ["PortalScreen", "GameWorldBackground"], true));
+    }
+
+    [Theory]
+    [InlineData("Trial 01", true)]
+    [InlineData("示例_1", true)]
+    [InlineData("Trial.fm", false)]
+    [InlineData("../Fixture", false)]
+    [InlineData("A\\B", false)]
+    [InlineData("File:stream", false)]
+    [InlineData(" a", false)]
+    [InlineData("x ", false)]
+    [InlineData("Nul", false)]
+    [InlineData("LPT1", false)]
+    [InlineData("COM9", false)]
+    [InlineData("", false)]
+    public void Only_new_local_stems_are_accepted(string name, bool valid)
+    {
+        Assert.Equal(valid, new UiRequest("saveAs", Value: name).Invalid() == null);
+        Assert.Equal(valid, new UiRequest("saveAs", Apply: true, Value: name).Invalid() == null);
+    }
+
+    [Fact]
+    public void Screen_reads_cannot_be_used_as_writes()
+    {
+        Assert.Null(new UiRequest("screen").Invalid());
+        Assert.NotNull(new UiRequest("screen", Apply: true).Invalid());
+        Assert.NotNull(new UiRequest("screen", Value: "Example").Invalid());
+        Assert.NotNull(new UiRequest("saveAs", IncludeMenu: true, Value: "Example").Invalid());
+        Assert.NotNull(new UiRequest("saveAs", Value: new string('x', 65)).Invalid());
+    }
+
+    [Theory]
+    [InlineData("new", true)]
+    [InlineData("saved", true)]
+    [InlineData("investigation", true)]
+    [InlineData("protected", false)]
+    [InlineData("idle", false)]
+    [InlineData("setup", false)]
+    [InlineData("saving", false)]
+    public void Saving_needs_the_right_world_and_a_clear_portal(string scope, bool allowed)
+    {
+        string[] keys = ["PortalScreen", "GameWorldBackground", "Watermark"];
+        Assert.Equal(allowed, CareerSession.CanSaveAs(scope, CareerSession.PortalOnly(keys)));
+        Assert.False(CareerSession.CanSaveAs(scope, false));
+        Assert.False(CareerSession.PortalOnly([.. keys, "Other"]));
+        Assert.False(CareerSession.PortalOnly([.. keys, "PortalScreen"]));
+        Assert.False(CareerSession.PortalOnly(["PortalScreen"]));
+    }
+
+    [Theory]
+    [InlineData("Fixture", false, null, true)]
+    [InlineData("Other", false, null, false)]
+    [InlineData("Fixture", true, null, false)]
+    [InlineData("Fixture", false, "unexpected", false)]
+    public void Recheck_the_saved_name(string recent, bool loading, string? warning, bool expected)
+    {
+        var state = JsonSerializer.SerializeToElement(new
+        {
+            loaded = true, loading, warning, loadedSave = "Fixture", mostRecentSave = recent
+        });
+        Assert.Equal(expected, CareerSession.IsNamedWorld(state, "Fixture"));
+        Assert.False(CareerSession.IsNamedWorld(state, "Other"));
+        Assert.False(CareerSession.IsNamedWorld(state, null));
+    }
+}

@@ -9,6 +9,19 @@ public sealed record UiRequest(
 {
     public const int MaxBytes = 8192;
 
+    // Accept a stem only. A dot, a drive, a device or a directory must never reach FM.
+    public static bool ValidSaveName(string? value)
+    {
+        if (value is not { Length: >= 1 and <= 64 } || value.Trim() != value ||
+            !value.All(c => char.IsLetterOrDigit(c) || c is ' ' or '-' or '_'))
+        {
+            return false;
+        }
+        var stem = value.ToUpperInvariant();
+        return stem is not ("CON" or "PRN" or "AUX" or "NUL") &&
+               !(stem.Length == 4 && (stem[..3] is "COM" or "LPT") && char.IsDigit(stem[3]));
+    }
+
     public string? Invalid()
     {
         if (Op == "dialog")
@@ -23,6 +36,19 @@ public sealed record UiRequest(
         if (DialogId != null || IncludeMenu)
         {
             return "Dialog parameters require a dialog operation.";
+        }
+        if (Op is "screen" or "saveAs")
+        {
+            if (Id != null || Name != null || Type != null || Under != null || ClassName != null ||
+                Index != null || Delta != null || Controls || Horizontal || Skip != 0 || Take != 60)
+            {
+                return "Unexpected control parameters.";
+            }
+            if (Op == "screen")
+            {
+                return !Apply && Value == null ? null : "Screen inspection is read-only.";
+            }
+            return ValidSaveName(Value) ? null : "Use a local save name without extension or path.";
         }
         if (Op == "inspect")
         {

@@ -38,8 +38,11 @@ internal static class UiControls
             return JsonSerializer.Serialize(new { ok = true, count, rows });
         }
 
-        var setup = CareerButton.OpenedHere && CareerSession.MayUseSetup(session, true, roots.Any(HasSetupPanel));
-        if (request.Op is "dialog" or "answer")
+        var selecting = roots.Any(x => HasPanel(x, "GameCreationManagerSelectionScreen"));
+        requestedEditor = CareerSession.KeepManagerEditor(requestedEditor, selecting, CareerSession.IsIdle(session));
+        var setup = CareerButton.OpenedHere && CareerSession.MayUseSetup(session, true,
+            roots.Any(x => HasPanel(x, null)));
+        if (request.Op is "dialog" or "answer" or "screen" or "saveAs")
         {
             return UiDialogs.Run(roots, request, session, setup, Handles);
         }
@@ -83,24 +86,28 @@ internal static class UiControls
         var enteringEditor = request.Op == "click" && kind == "button" &&
             target.name == "AddNewManagerButtonGameStarted" && CareerButton.OpenedHere;
         UiDialogs.Invalidate();
+        if (setup && kind == "button" && request.Op == "click" &&
+            CareerSession.IsManagerStart(selecting, target.name))
+        {
+            CareerSave.ObserveSetup();
+        }
+        // Persona pages replace the appearance panel. Going back re-creates it, so keep
+        // the grant until the manager picker returns, not just for the lifetime of one panel.
+        requestedEditor |= enteringEditor && selecting && setup;
         act!();
-        requestedEditor = enteringEditor || (requestedEditor && roots.Any(HasManagerEditor));
         // A control may be replaced by a whole new panel during a click.
         var attached = target.panel != null;
         var after = attached ? State(target, kind) : null;
         return JsonSerializer.Serialize(new { ok = true, dispatched = true, path, kind, before, attached, after });
     }
 
-    private static bool HasManagerEditor(VisualElement? node) => HasPanel(node, true);
-    private static bool HasSetupPanel(VisualElement? node) => HasPanel(node, false);
-
-    private static bool HasPanel(VisualElement? node, bool editorOnly)
+    private static bool HasPanel(VisualElement? node, string? exact)
     {
         if (node == null)
         {
             return false;
         }
-        if ((editorOnly ? node.name == "ManagerCreationScreen" : CareerSession.IsSetupPanel(node.name, requestedEditor))
+        if ((exact != null ? node.name == exact : CareerSession.IsSetupPanel(node.name, requestedEditor))
             && node.GetIl2CppType().Name == "Panel" && Visible(node))
         {
             return true;
@@ -108,7 +115,7 @@ internal static class UiControls
         var children = node.hierarchy;
         for (var i = 0; i < children.childCount; ++i)
         {
-            if (HasPanel(children.ElementAt(i), editorOnly))
+            if (HasPanel(children.ElementAt(i), exact))
             {
                 return true;
             }

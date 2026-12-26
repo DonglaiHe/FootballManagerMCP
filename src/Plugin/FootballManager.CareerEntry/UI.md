@@ -49,6 +49,31 @@ preferences and a loaded session without warnings or loading. Verify the team, d
 Regular saves do not receive menu actions or dialog writes. On the verified copy, only tutorial and generic
 modal responses are enabled. No generic UI write permission is conferred by the menu.
 
+## Page status and new local saves
+
+`get_screen` returns panel keys, the session scope, a blocker when known, candidate tools and the
+current save observation. It does not replace an outstanding dialog ticket. Controls are discovered
+separately with `ui_inspect`. During database loading the bridge can report an idle session, so
+wait for the progress panel to disappear and the expected destination to appear.
+
+1. Verify the original files and back up the recent-save preferences before creating a new career.
+   Only proceed on a dedicated test career. A new career must originate from the wizard and manager
+   picker in this process. An investigation copy must meet the bridge checks described above.
+2. At an unobstructed portal, preview `save_game_as` with a new local name such as `Example 01`.
+   The name can contain letters, decimal digits, spaces, hyphens and underscores, up to 64 UTF-16
+   code units. Omit the extension. Choose a unique name and keep other programs from writing to the
+   games folder during the operation. FM owns file creation, so a preflight is not an atomic reservation.
+3. With permission, use the same name and `apply=true` once. The command dispatches an FM save
+   record for the default local games folder. It never selects a cloud destination or an existing file.
+4. Check `get_screen` until both the current name and the new file agree. Two observations at least
+   1.5 seconds apart must match in size and write time and permit exclusive read access. A result
+   of `saving` calls for observation only. An error or timeout requires inspection before another write.
+5. After verifying the file, `get_dialog(includeMenu=true)` on the clear portal can offer a
+   `CareerMenu` exit request. Read and review the actual exit dialog separately. A later launch
+   must use the bridge's existing supervised copy workflow to test reload. Neither a file size
+   check nor a successful dispatch proves the save is playable. The bridge protects preferences
+   for its own load workflow only. Restore the original preferences after the test with FM closed.
+
 ## Boundaries
 
 - Generic control actions require an idle session. FM may report a loaded manager during initial database setup. The exception requires this process to have requested the club wizard, null current and recent save names, no load or warning in progress and an active setup panel. This panel is `GameCreationBackground` or, after the plugin clicks `AddNewManagerButtonGameStarted`, `ManagerCreationScreen`. A named save cannot use this exception. The regular bridge's match guard is unchanged.

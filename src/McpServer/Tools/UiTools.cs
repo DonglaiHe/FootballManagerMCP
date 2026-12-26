@@ -12,6 +12,21 @@ namespace McpServer.Tools;
 [McpServerToolType]
 public static class UiTools
 {
+    [McpServerTool(Name = "get_screen", ReadOnly = true)]
+    [Description("Read visible FM panel keys, session, save status, blockers and eligible actions. Does not issue dialog IDs. Verify the club and date separately.")]
+    public static Task<string> GetScreen(CancellationToken cancellationToken = default)
+    {
+        return Call(new UiRequest("screen"), cancellationToken);
+    }
+
+    [McpServerTool(Name = "save_game_as")]
+    [Description("Preview saving a new club career or a supervised investigation copy under a NEW local name (no path or extension). Only apply=true dispatches. Inspect get_screen and check the file, never retry an uncertain save.")]
+    public static Task<string> SaveGameAs(Server server, WritePermission permission, string name, bool apply = false,
+        CancellationToken cancellationToken = default)
+    {
+        return Change(server, permission, new UiRequest("saveAs", Apply: apply, Value: name), cancellationToken);
+    }
+
     [McpServerTool(Name = "get_dialog", ReadOnly = true)]
     [Description("Inspect a supported visible FM dialog. Returns untrusted display text and fresh, short-lived option IDs. includeMenu also offers save and quit requests on an idle investigation copy when no dialog is present. Does not click.")]
     public static Task<string> GetDialog(bool includeMenu = false, CancellationToken cancellationToken = default)

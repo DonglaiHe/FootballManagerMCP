@@ -23,7 +23,43 @@ internal static class UiDialogs
             Invalidate();
         }
         var panels = roots.Where(x => x != null).SelectMany(x => Panels(x!)).ToList();
-        var copy = CareerSession.IsTestCopy(session);
+        var keys = panels.Select(x => x.name).ToArray();
+        var background = panels.Where(x => x.name == "GameWorldBackground").ToArray();
+        var world = background.Length == 1 ? background[0].Pointer : IntPtr.Zero;
+        var scope = CareerSave.Scope(session, world, setup);
+        var copy = scope == "investigation";
+        var portal = CareerSession.PortalOnly(keys) &&
+            panels.Any(x => x.name == "PortalScreen" && UiControls.Reachable(x));
+        var canSave = CareerSession.CanSaveAs(scope, portal);
+        if (request.Op == "saveAs")
+        {
+            return canSave ? CareerSave.Run(request, session, world, controls) :
+                UiControls.Error("Save As requires an unobstructed portal on a verified career.");
+        }
+        if (request.Op == "screen")
+        {
+            var dialogs = keys.Where(IsDialog).ToArray();
+            var actions = new List<string> { "ui_inspect" };
+            if (dialogs.Length > 0 || (portal && scope is "saved" or "investigation"))
+            {
+                actions.Add("get_dialog");
+            }
+            if (canSave)
+            {
+                actions.Add("save_game_as");
+            }
+            var blocker = CareerSession.Blocker(scope, keys, portal);
+            if (blocker == null && scope == "idle" && keys.Contains("MainMenu") && !CareerButton.OpenedHere)
+            {
+                actions.Add("open_club_career_wizard");
+            }
+            return JsonSerializer.Serialize(new
+            {
+                ok = true, scope, panels = keys, dialogs, blocker, actions, portal, save = CareerSave.Status(),
+                loadedSave = session.GetProperty("loadedSave"),
+                investigationAvailable = session.GetProperty("investigationSaveFile").ValueKind == JsonValueKind.String
+            });
+        }
         var options = new List<(string Name, string Label, Action Fire)>();
         var texts = new List<string>();
         var stamp = new HashCode();
@@ -33,8 +69,7 @@ internal static class UiDialogs
         var allowed = false;
         foreach (var panel in panels)
         {
-            if (panel.name is not ("GenericModalDialog" or "TutorialDialog" or "ManagerCreationCloseConfirmWindow"
-                or "GameCreationCancelConfirmWindow" or "GameCreationAdvancedSetupConfirmWindow"))
+            if (!IsDialog(panel.name))
             {
                 continue;
             }
@@ -51,7 +86,8 @@ internal static class UiDialogs
             }
             panelName = panel.name;
             allowed = setup || CareerSession.IsIdle(session) ||
-                (copy && panelName is "GenericModalDialog" or "TutorialDialog");
+                (scope is "saved" or "investigation" && panelName is "GenericModalDialog" or "TutorialDialog") ||
+                (scope == "new" && !CareerSession.IsSetupDialog(panelName));
             stamp.Add(UiControls.Identity(panel, null));
             texts.AddRange(Labels(children).Take(24));
             foreach (var button in buttons)
@@ -62,21 +98,19 @@ internal static class UiDialogs
             }
         }
 
-        // These are menu requests on the test copy, never a way to answer a save browser
-        // or to press through a second dialog. Refuse unknown overlays on the portal.
-        if (panelName == null && menuRequested && copy &&
-            panels.Count(x => x.name == "PortalScreen") == 1 &&
-            panels.Any(x => x.name == "PortalScreen" && UiControls.Reachable(x)) &&
-            panels.All(x => x.name is "GameWorldBackground" or "OverviewTitleBar" or "PortalScreen"
-                or "Watermark" or "GameVersion"))
+        // Only the supervised copy offers an in-place save. Fresh saves can request the exit prompt.
+        if (panelName == null && menuRequested && (copy || scope == "saved") && portal)
         {
             menu = true;
             allowed = true;
-            panelName = "InvestigationMenu";
+            panelName = copy ? "InvestigationMenu" : "CareerMenu";
             stamp.Add(panels.First(x => x.name == "PortalScreen").Pointer);
-            options.Add(("SaveGame", "Save the investigation copy", () =>
-                Execute(FMMenuOption.SaveGame)));
-            options.Add(("QuitGameAndExit", "Request exit from the investigation copy", () =>
+            if (copy)
+            {
+                options.Add(("SaveGame", "Save the investigation copy", () =>
+                    Execute(FMMenuOption.SaveGame)));
+            }
+            options.Add(("QuitGameAndExit", "Request exit from the current test career", () =>
                 Execute(FMMenuOption.QuitGameAndExit)));
         }
 
@@ -121,6 +155,11 @@ internal static class UiDialogs
         option.Fire();
         return JsonSerializer.Serialize(new { ok = true, dispatched = true, path, kind = option.Name });
     }
+
+    private static bool IsDialog(string name) => CareerSession.IsSetupDialog(name) ||
+        name is "GenericModalDialog" or "TutorialDialog" or "WelcomeScreen" or "WelcomeDialog"
+        or "GameCreationWelcomeScreen" or "WelcomeToClubScreen" or "NewCareerWelcomeScreen"
+        or "WelcomeToClubDialog" or "CareerWelcomeScreen" or "ManagerWelcomeScreen";
 
     private static void Execute(FMMenuOption option) => GlobalGameModule.ExecuteMenuAction(option, default);
 

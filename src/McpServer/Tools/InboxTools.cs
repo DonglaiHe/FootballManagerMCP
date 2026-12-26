@@ -51,7 +51,7 @@ public static class InboxTools
     [Description("Answer a message of the user's inbox in the running game, as a click on one of its answers would. " +
                  "Without an answer, lists the message's answers: each with its number, the game's label, the question " +
                  "the game asks before sending it, and its kind: Reply is sent by this tool; OpensScreen opens one of " +
-                 "the game's screens (the squad registration, a contract offer), which the user does in the game; " +
+                 "the game's screens. On a supervised copy, get_message_screen lists supported navigation options. " +
                  "Other isn't sent from here. Also whether the game waits for an answer before moving on to the next " +
                  "day (mustReply; get_inbox flags those messages). With an answer, a dry run by default that checks it " +
                  "can be sent. Show the user the message and the answer, and only call again with apply=true once they " +

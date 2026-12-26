@@ -8,6 +8,7 @@
     <BepInExDir>$(FM27Dir)/BepInEx</BepInExDir>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="$(BepInExDir)/interop/SI.Interop.dll" Private="false" />
     <Reference Include="$(BepInExDir)/interop/FM.UI.dll;$(BepInExDir)/interop/SI.Core.dll;$(BepInExDir)/interop/Unity.Addressables.dll" Private="false" />
     <Reference Include="$(BepInExDir)/interop/UnityEngine.IMGUIModule.dll" Private="false" />
     <Reference Include="$(BepInExDir)/core/BepInEx.Core.dll;$(BepInExDir)/core/BepInEx.Unity.IL2CPP.dll;$(BepInExDir)/core/Il2CppInterop.Runtime.dll" Private="false" />

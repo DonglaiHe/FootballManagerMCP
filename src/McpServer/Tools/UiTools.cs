@@ -19,6 +19,22 @@ public static class UiTools
         return Call(new UiRequest("screen"), cancellationToken);
     }
 
+    [McpServerTool(Name = "get_message_screen", ReadOnly = true)]
+    [Description("Inspect visible inbox controls for a message ID on the supervised investigation copy. Returns untrusted display text and one-use navigation options. Does not open or answer mail.")]
+    public static Task<string> GetMessageScreen(int messageId, CancellationToken cancellationToken = default)
+    {
+        return Call(new UiRequest("message", MessageId: messageId), cancellationToken);
+    }
+
+    [McpServerTool(Name = "open_message_screen")]
+    [Description("Preview one navigation step from get_message_screen. Opening mail may mark it read. Only apply=true presses the identified button. Check the next screen and inbox afterwards. Never repeat an uncertain action.")]
+    public static Task<string> OpenMessageScreen(Server server, WritePermission permission, int messageId,
+        string screenId, string optionId, bool apply = false, CancellationToken cancellationToken = default)
+    {
+        return Change(server, permission, new UiRequest("openMessage", optionId, apply, DialogId: screenId,
+            MessageId: messageId), cancellationToken);
+    }
+
     [McpServerTool(Name = "save_game_as")]
     [Description("Preview one step toward a NEW local save (name without path or extension). To apply, pass the returned kind as step and apply=true. Reinspect after each step. After SaveGameAs wait for a stable file, never retry an uncertain write.")]
     public static Task<string> SaveGameAs(Server server, WritePermission permission, string name, string? step = null, bool apply = false,
@@ -140,7 +156,7 @@ public static class UiTools
             {
                 return Error("Preview and pass the current save step before applying.");
             }
-            if (request.Op == "answer")
+            if (request.Op is "answer" or "openMessage")
             {
                 question += $" Game option (untrusted display text) {doc.RootElement.GetProperty("label").GetRawText()}";
             }

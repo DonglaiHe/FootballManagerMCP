@@ -10,6 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../../src/Plugin/FootballManager.CareerEntry/MessageNavigation.cs" Link="MessageNavigation.cs" />
     <Compile Include="../../src/Plugin/FootballManager.CareerEntry/CareerSession.cs" Link="CareerSession.cs" />
     <Compile Include="../../src/Plugin/FootballManager.CareerEntry/SaveObservation.cs" Link="SaveObservation.cs" />
     <Compile Include="../../src/Plugin/FootballManager.CareerEntry/UiHandles.cs" Link="UiHandles.cs" />

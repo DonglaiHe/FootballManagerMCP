@@ -15,7 +15,7 @@ internal static class UiDialogs
     public static void Invalidate() => ticket = null;
 
     public static string Run(IEnumerable<VisualElement?> roots, UiRequest request, JsonElement session, bool setup,
-        UiHandles controls)
+        UiHandles controls, JsonElement message)
     {
         var read = request.Op == "dialog";
         var menuRequested = read ? request.IncludeMenu : ticket?.Menu == true;
@@ -35,6 +35,14 @@ internal static class UiDialogs
             panels.Any(x => x.name == "PortalScreen" && UiControls.Reachable(x));
         var browser = CareerSession.SaveBrowserOnly(keys) ? panels.Single(x => x.name == "SaveGameBrowser") : null;
         var canSave = CareerSession.CanSaveAs(scope, portal || browser != null);
+        if (request.Op is "message" or "openMessage")
+        {
+            return MessageScreen.Run(request, session, panels, copy, portal, controls, message);
+        }
+        if (request.Apply)
+        {
+            MessageScreen.Invalidate();
+        }
         if (request.Op == "saveAs")
         {
             return canSave ? CareerSave.Run(request, session, world, controls, browser) :

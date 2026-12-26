@@ -5,7 +5,7 @@ public sealed record UiRequest(
     string Op, string? Id = null, bool Apply = false, string? Value = null, int? Index = null,
     float? Delta = null, bool Horizontal = false, string? Name = null, string? Type = null,
     string? ClassName = null, string? Under = null, bool Controls = false, int Skip = 0, int Take = 60,
-    string? DialogId = null, bool IncludeMenu = false, string? SaveStep = null)
+    string? DialogId = null, bool IncludeMenu = false, string? SaveStep = null, int? MessageId = null)
 {
     public const int MaxBytes = 8192;
 
@@ -24,6 +24,18 @@ public sealed record UiRequest(
 
     public string? Invalid()
     {
+        if (Op is "message" or "openMessage" || MessageId != null)
+        {
+            if (MessageId is not > 0 || Value != null || Name != null || Type != null || Under != null ||
+                ClassName != null || Index != null || Delta != null || Controls || Horizontal || Skip != 0 ||
+                Take != 60 || IncludeMenu || SaveStep != null)
+            {
+                return "Expected a positive message id and no other control parameters.";
+            }
+            return (Op == "message" && !Apply && Id == null && DialogId == null) ||
+                   (Op == "openMessage" && Guid.TryParseExact(DialogId, "N", out _) && Guid.TryParseExact(Id, "N", out _))
+                ? null : "Inspect a message first and use its screen and option IDs.";
+        }
         if (SaveStep != null && (Op != "saveAs" || SaveStep is not ("OpenSaveBrowser" or "SelectLocal" or "SetSaveName" or "SaveGameAs")))
         {
             return "Invalid save step.";

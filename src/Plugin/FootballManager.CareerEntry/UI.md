@@ -27,6 +27,34 @@ Example read requests after using the dedicated career entry tool
 {"name":"ui_inspect","arguments":{"className":"anchor-advancedstart","controls":true}}
 ```
 
+## Message navigation on a supervised copy (0.5.1)
+
+The regular API and MCP server expose `get_club_vision` without the optional plugin.
+It reads the manager's current and long-term objectives plus the competition names and
+selected targets. A missing selection may mean an ambiguous or excluded competition.
+The result does not cover every objective or establish that a proposal has been accepted.
+
+Use `get_inbox` to locate a message, even if it has already been read.
+`answer_message` still handles direct replies separately. On Windows, with the matching
+optional plugin, the following operations navigate without submitting a direct reply.
+
+1. Check the expected file, team and date. Call `get_message_screen(messageId)` on the
+   supervised copy. Only visible, reachable rows with matching record IDs can be opened.
+   The response includes the current panels and untrusted game text. The `details` rows
+   describe controls, while only `options` carry actionable IDs.
+2. Preview `open_message_screen(messageId, screenId, optionId)` for the exact option.
+   Opening a message can mark it read. With permission, repeat with `apply=true` using
+   the same IDs within 60 seconds. A new inspection invalidates the prior IDs.
+3. Inspect again after each action. Opening an introduction can change its progress.
+   A complete, matching wrapped action bar is required. This build displays actions
+   in reverse record order. The plugin checks the entire sequence for changes and
+   allows only known event and action ID pairs. No negotiation, acceptance or
+   declining an introduction is exposed here.
+4. A tactics introduction card may offer `BackToMessage` or `OpenTactics`.
+   Read the resulting panel. Stop at the tactical planner for decisions on style and
+   both formations. Opening a panel is not a completed reply. Recheck `mustReply` and
+   the date. Do not send a global Continue to dismiss a panel.
+
 ## Dialogs and the investigation menu
 
 Use `get_dialog` to read a supported confirmation or tutorial. A successful reply with `present=false` only

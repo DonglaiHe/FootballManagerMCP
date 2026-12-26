@@ -7,7 +7,7 @@ using FootballManager.Plugin;
 
 namespace FootballManager.CareerEntry;
 
-[BepInPlugin("mcpfm.careerentry", "Club career entry", "0.4.0")]
+[BepInPlugin("mcpfm.careerentry", "Club career entry", "0.5.1")]
 [BepInDependency("mcpfm.bridge")]
 public sealed class CareerEntryPlugin : BasePlugin
 {
@@ -77,10 +77,21 @@ public sealed class CareerEntryPlugin : BasePlugin
             using var response = JsonDocument.Parse(await Bridge.GetStringAsync("session", token));
             session = response.RootElement.Clone();
         }
+        JsonElement actions = default;
+        if (request.Op is "message" or "openMessage" && CareerSession.IsTestCopy(session))
+        {
+            using var record = JsonDocument.Parse(await Bridge.GetStringAsync(MessageNavigation.Query(request.MessageId!.Value), token));
+            actions = record.RootElement.Clone();
+            using var current = JsonDocument.Parse(await Bridge.GetStringAsync("session", token));
+            if (current.RootElement.GetRawText() != session.GetRawText())
+            {
+                return UiControls.Error("Session changed while reading message.");
+            }
+        }
         MainThreadDispatcher.RequestExpiry.Value = token;
         try
         {
-            var result = await MainThreadDispatcher.RunAsync(() => UiControls.Run(request, session)).WaitAsync(token);
+            var result = await MainThreadDispatcher.RunAsync(() => UiControls.Run(request, session, actions)).WaitAsync(token);
             return result;
         }
         catch (Exception exception)

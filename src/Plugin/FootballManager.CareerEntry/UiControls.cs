@@ -14,7 +14,7 @@ internal static class UiControls
 
     public static string Error(string reason) => JsonSerializer.Serialize(new { ok = false, reason });
 
-    public static string Run(UiRequest request, JsonElement session)
+    public static string Run(UiRequest request, JsonElement session, JsonElement actions)
     {
         var documents = UnityEngine.Object.FindObjectsByType(Il2CppType.Of<UIDocument>(), FindObjectsSortMode.InstanceID);
         var roots = new List<VisualElement?>();
@@ -42,9 +42,9 @@ internal static class UiControls
         requestedEditor = CareerSession.KeepManagerEditor(requestedEditor, selecting, CareerSession.IsIdle(session));
         var setup = CareerButton.OpenedHere && CareerSession.MayUseSetup(session, true,
             roots.Any(x => HasPanel(x, null)));
-        if (request.Op is "dialog" or "answer" or "screen" or "saveAs")
+        if (request.Op is "dialog" or "answer" or "screen" or "saveAs" or "message" or "openMessage")
         {
-            return UiDialogs.Run(roots, request, session, setup, Handles);
+            return UiDialogs.Run(roots, request, session, setup, Handles, actions);
         }
         if (!CareerSession.IsIdle(session) && !setup)
         {

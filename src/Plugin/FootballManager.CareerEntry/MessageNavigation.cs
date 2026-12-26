@@ -1,0 +1,78 @@
+using System.Text.Json;
+
+namespace FootballManager.CareerEntry;
+
+internal static class MessageNavigation
+{
+    public static bool MessagePanel(string[] panels) =>
+        panels.Count(x => x == "PortalMessagesTool") == 1 &&
+        CareerSession.PortalOnly(panels.Where(x => x != "PortalMessagesTool").ToArray());
+
+    public static bool TacticsCard(string[] panels, int opened, int requested, string? step) =>
+        opened == requested && requested > 0 && step == "StartTacticsInduction" &&
+        panels.Count(x => x == "TacticsIntroductionDynamicCard") == 1 &&
+        MessagePanel(panels.Where(x => x != "TacticsIntroductionDynamicCard").ToArray());
+
+    public static string? CardButton(string name, string eventType, bool tacticsTile) =>
+        (name, eventType, tacticsTile) switch
+        {
+            ("layout-tile-interaction-button", "OpenPanelEventContext", true) => "OpenTactics",
+            ("buttons-controls-pc-default", "PanelHistoryCloseEventContext", false) => "BackToMessage",
+            _ => null
+        };
+
+    private const string Buttons = "SpeakTo.Actions.ActionsForButtonsList";
+
+    public static string Query(int id) =>
+        $"get?root=Human&base=HumanPortalFilteredMessages%5BUniqueId%3D{id}%5D&ctx=PortalMessagesTab:0" +
+        $"&ctx=StringType:%27%27&contexts=true&props=UniqueId,NewsHasResponded,SpeakTo.Actions.HasRequiredAction,{Buttons}";
+
+    private static bool Flag(JsonElement button, string key, bool value) =>
+        button.TryGetProperty(key, out var field) &&
+        field.ValueKind == (value ? JsonValueKind.True : JsonValueKind.False);
+
+    public static string?[] Read(JsonElement record, int id, IReadOnlyList<string> labels)
+    {
+        if (record.ValueKind != JsonValueKind.Object || record.TryGetProperty("pending", out _) ||
+            record.TryGetProperty("errors", out _) || !record.TryGetProperty("values", out var values) ||
+            !values.TryGetProperty("UniqueId", out var item) || item.GetInt32() != id ||
+            !Flag(values, "NewsHasResponded", false) || !Flag(values, "SpeakTo.Actions.HasRequiredAction", true) ||
+            !values.TryGetProperty(Buttons, out var buttons) || buttons.ValueKind != JsonValueKind.Array ||
+            buttons.GetArrayLength() != labels.Count || labels.Distinct(StringComparer.Ordinal).Count() != labels.Count)
+        {
+            return [];
+        }
+        var result = new string?[labels.Count];
+        for (var i = 0; i < labels.Count; ++i)
+        {
+            // The wrapped action bar lays out the bridge's last action first.
+            // Refuse a partial, reordered or stale bar. Labels are opaque.
+            // Only native action and event IDs select a command.
+            var button = buttons[labels.Count - 1 - i];
+            if (!button.TryGetProperty("ActionTitle", out var title) || string.IsNullOrWhiteSpace(labels[i]) ||
+                !string.Equals(title.GetString(), labels[i], StringComparison.Ordinal))
+            {
+                return [];
+            }
+            if (Flag(button, "IsSimpleButton", true) && Flag(button, "IsNewsActionButton", true) &&
+                Flag(button, "IsOpenPanelAction", true) && Flag(button, "IsDisabled", false) &&
+                Flag(button, "IsHeader", false) && Flag(button, "IsExitButton", false) &&
+                Flag(button, "IsContinueMatchFlowButton", false) && Flag(button, "IsPopupButton", false) &&
+                button.TryGetProperty("NewsAction", out var action) && button.TryGetProperty("Event", out var code))
+            {
+                result[i] = Action(action.GetInt32(), code.GetUInt32());
+            }
+        }
+        return result;
+    }
+
+    // FM 27.2.1. Use the pair, not the event alone. Negotiation also has event zero.
+    public static string? Action(int newsAction, uint eventId) => (newsAction, eventId) switch
+    {
+        (171, 0) => "ViewClubVision",
+        (158, 1231635054) => "StartTacticsInduction",
+        (154, 1231635054) => "StartResponsibilitiesInduction",
+        (153, 1231635054) => "StartTeamInduction",
+        _ => null
+    };
+}

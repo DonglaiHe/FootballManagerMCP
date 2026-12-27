@@ -171,7 +171,8 @@ public static class UiTools
             {
                 return Error("Preview and pass the current save step before applying.");
             }
-            if (request.Op is "answer" or "openMessage" or "selectTactic")
+            if (request.Op is "answer" or "openMessage" or "selectTactic" ||
+                doc.RootElement.TryGetProperty("role", out var role) && role.ValueKind == JsonValueKind.String)
             {
                 question += $" Game option (untrusted display text) {doc.RootElement.GetProperty("label").GetRawText()}";
             }

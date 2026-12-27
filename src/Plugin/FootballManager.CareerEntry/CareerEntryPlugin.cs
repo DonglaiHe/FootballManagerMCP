@@ -7,7 +7,7 @@ using FootballManager.Plugin;
 
 namespace FootballManager.CareerEntry;
 
-[BepInPlugin("mcpfm.careerentry", "Club career entry", "0.5.5")]
+[BepInPlugin("mcpfm.careerentry", "Club career entry", "0.6.0")]
 [BepInDependency("mcpfm.bridge")]
 public sealed class CareerEntryPlugin : BasePlugin
 {
@@ -71,12 +71,8 @@ public sealed class CareerEntryPlugin : BasePlugin
         {
             return UiControls.Error(error);
         }
-        JsonElement session = default;
-        if (request.Op != "inspect")
-        {
-            using var response = JsonDocument.Parse(await Bridge.GetStringAsync("session", token));
-            session = response.RootElement.Clone();
-        }
+        using var response = JsonDocument.Parse(await Bridge.GetStringAsync("session", token));
+        var session = response.RootElement.Clone();
         JsonElement actions = default;
         if (request.Op is "message" or "openMessage" && CareerSession.IsTestCopy(session))
         {
@@ -88,10 +84,19 @@ public sealed class CareerEntryPlugin : BasePlugin
                 return UiControls.Error("Session changed while reading message.");
             }
         }
+        var config = "";
+        if (CareerSession.IsTestCopy(session) && request.Op is "inspect" or "click" or "select" or "scroll")
+        {
+            var file = new FileInfo(Path.Combine(Paths.ConfigPath, "mcpfm.careerentry.controls.json"));
+            if (file.Exists && file.Length <= 65536)
+            {
+                config = await File.ReadAllTextAsync(file.FullName, token);
+            }
+        }
         MainThreadDispatcher.RequestExpiry.Value = token;
         try
         {
-            var result = await MainThreadDispatcher.RunAsync(() => UiControls.Run(request, session, actions)).WaitAsync(token);
+            var result = await MainThreadDispatcher.RunAsync(() => UiControls.Run(request, session, actions, config)).WaitAsync(token);
             return result;
         }
         catch (Exception exception)

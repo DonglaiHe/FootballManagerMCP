@@ -14,7 +14,7 @@ internal static class UiControls
 
     public static string Error(string reason) => JsonSerializer.Serialize(new { ok = false, reason });
 
-    public static string Run(UiRequest request, JsonElement session, JsonElement actions)
+    public static string Run(UiRequest request, JsonElement session, JsonElement actions, string config)
     {
         var documents = UnityEngine.Object.FindObjectsByType(Il2CppType.Of<UIDocument>(), FindObjectsSortMode.InstanceID);
         var roots = new List<VisualElement?>();
@@ -24,6 +24,8 @@ internal static class UiControls
             roots.Add(doc.isActiveAndEnabled ? doc.rootVisualElement : null);
         }
 
+        var copy = CareerSession.IsTestCopy(session);
+        var form = copy ? CareerForm.Capture(roots, session, config) : null;
         if (request.Op == "inspect")
         {
             var rows = new List<object>();
@@ -32,10 +34,10 @@ internal static class UiControls
             {
                 if (roots[i] is { } root)
                 {
-                    Visit(root, i.ToString(), request, rows, ref count);
+                    Visit(root, i.ToString(), request, rows, ref count, form);
                 }
             }
-            return JsonSerializer.Serialize(new { ok = true, count, rows });
+            return JsonSerializer.Serialize(new { ok = true, count, rows, container = form?.Container, texts = form?.Texts });
         }
 
         var selecting = roots.Any(x => HasPanel(x, "GameCreationManagerSelectionScreen"));
@@ -46,7 +48,7 @@ internal static class UiControls
         {
             return UiDialogs.Run(roots, request, session, setup, Handles, actions);
         }
-        if (!CareerSession.IsIdle(session) && !setup)
+        if (!copy && !CareerSession.IsIdle(session) && !setup)
         {
             return Error("Action blocked outside an idle or verified new career setup.");
         }
@@ -57,6 +59,10 @@ internal static class UiControls
         }
 
         var kind = Kind(target);
+        if (copy && form!.Describe(target).Role == null)
+        {
+            return Error("No matching local rule for this control and career screen.");
+        }
         if (kind == null || !target.enabledInHierarchy || !Reachable(target))
         {
             return Error("Unsupported, disabled or obscured control.");
@@ -64,6 +70,10 @@ internal static class UiControls
 
         var before = State(target, kind);
         var identity = Identity(target, before);
+        if (form != null)
+        {
+            identity = form.Bind(identity);
+        }
         if (!Handles.Validate(request.Id!, identity, Environment.TickCount64, false))
         {
             return Error("Control changed. Inspect again.");
@@ -76,7 +86,8 @@ internal static class UiControls
 
         if (!request.Apply)
         {
-            return JsonSerializer.Serialize(new { ok = true, preview = true, path, kind, before });
+            return JsonSerializer.Serialize(new { ok = true, preview = true, path, kind, before,
+                role = form?.Describe(target).Role, label = form?.Describe(target).Label });
         }
 
         if (!Handles.Validate(request.Id!, identity, Environment.TickCount64, true))
@@ -86,6 +97,8 @@ internal static class UiControls
         var enteringEditor = request.Op == "click" && kind == "button" &&
             target.name == "AddNewManagerButtonGameStarted" && CareerButton.OpenedHere;
         UiDialogs.Invalidate();
+        MessageScreen.Invalidate();
+        TacticSetup.Invalidate();
         if (setup && kind == "button" && request.Op == "click" &&
             CareerSession.IsManagerStart(selecting, target.name))
         {
@@ -149,7 +162,7 @@ internal static class UiControls
         return hit != null && (hit.Pointer == node.Pointer || node.Contains(hit));
     }
 
-    private static string? Kind(VisualElement node)
+    internal static string? Kind(VisualElement node)
     {
         if (node.TryCast<VirtualisedList>() != null) { return "virtual"; }
         if (node.TryCast<StreamedListView>() != null) { return "stream"; }
@@ -169,7 +182,7 @@ internal static class UiControls
         return null;
     }
 
-    private static object? State(VisualElement node, string? kind)
+    internal static object? State(VisualElement node, string? kind)
     {
         switch (kind)
         {
@@ -211,7 +224,7 @@ internal static class UiControls
         }
     }
 
-    private static string[] Classes(VisualElement node)
+    internal static string[] Classes(VisualElement node)
     {
         var list = node.classList;
         var result = new string[list.Count];
@@ -285,7 +298,7 @@ internal static class UiControls
         }
     }
 
-    private static void Visit(VisualElement node, string path, UiRequest query, List<object> rows, ref int count)
+    private static void Visit(VisualElement node, string path, UiRequest query, List<object> rows, ref int count, CareerForm? form)
     {
         if (query.Under is { } scope && path != scope && !path.StartsWith(scope + "/") &&
             !scope.StartsWith(path + "/"))
@@ -304,18 +317,24 @@ internal static class UiControls
                 var enabled = node.enabledInHierarchy;
                 var reachable = kind != null && Reachable(node);
                 var state = State(node, kind);
-                var id = kind != null && reachable && enabled
-                    ? Handles.Add(path, Identity(node, state), Environment.TickCount64) : null;
+                var info = form?.Describe(node);
+                string? id = null;
+                if (kind != null && reachable && enabled && (form == null || info?.Role != null))
+                {
+                    var identity = Identity(node, state);
+                    id = Handles.Add(path, form?.Bind(identity) ?? identity, Environment.TickCount64);
+                }
                 var label = node.TryCast<TextElement>()?.text;
                 var text = string.IsNullOrWhiteSpace(label) || InField(node) ? null : label[..Math.Min(label.Length, 140)];
-                rows.Add(new { path, type, name, classes = Classes(node), kind, enabled, reachable, state, text, id });
+                rows.Add(new { path, type, name, classes = Classes(node), kind, enabled, reachable, state, text, id,
+                    role = info?.Role, advised = info?.Advised, label = info?.Label });
             }
         }
 
         var children = node.hierarchy;
         for (var i = 0; i < children.childCount; i++)
         {
-            Visit(children.ElementAt(i), $"{path}/{i}", query, rows, ref count);
+            Visit(children.ElementAt(i), $"{path}/{i}", query, rows, ref count, form);
         }
     }
 }

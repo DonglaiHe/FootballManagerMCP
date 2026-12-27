@@ -13,10 +13,23 @@ internal static class MessageNavigation
         panels.Count(x => x == "OverviewTitleBar") == 1 && MessagePanel(panels);
 
     public static bool SetPiecesLanding(string[] panels, int opened, int requested, string? step) =>
-        requested > 0 && opened == requested && step == "StartSetPiecesInduction" &&
+        step == "StartSetPiecesInduction" && SetPiecesPanel(panels, opened, requested);
+
+    private static bool SetPiecesPanel(string[] panels, int opened, int requested) =>
+        requested > 0 && opened == requested &&
         panels.Count(x => x == "OnThePitchSetPiecesTool") == 1 &&
         panels.Count(x => x == "OverviewTitleBar") == 1 &&
         CareerSession.PortalOnly(panels.Where(x => x != "OnThePitchSetPiecesTool").ToArray());
+
+    public static bool CanLeaveSetPieces(string[] panels, int opened, int requested, string? step,
+        JsonElement record, bool wizardVisible, int editors) =>
+        step == "BeginSetPiecesWizard" && !wizardVisible && editors == 1 &&
+        SetPiecesPanel(panels, opened, requested) && record.ValueKind == JsonValueKind.Object &&
+        !record.TryGetProperty("pending", out _) && !record.TryGetProperty("errors", out _) &&
+        record.TryGetProperty("values", out var values) && values.ValueKind == JsonValueKind.Object &&
+        values.TryGetProperty("UniqueId", out var id) && id.ValueKind == JsonValueKind.Number &&
+        id.TryGetInt32(out var value) && value == requested && Flag(values, "NewsHasResponded", true) &&
+        Flag(values, "SpeakTo.Actions.HasRequiredAction", false);
 
     public static bool WizardStart(string name, IReadOnlyList<string> events, IReadOnlyList<string> ancestors) =>
         name == "button-primary-trailing-icon-label" && events.Count == 1 && events[0] == "EventToPluginContext" &&

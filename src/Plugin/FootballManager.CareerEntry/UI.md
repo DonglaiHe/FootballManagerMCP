@@ -1,4 +1,4 @@
-# Optional FM setup UI tools
+# Optional FM setup and career UI tools
 
 Build and deploy the separate plugin as described in the [README](../../../README.md#experimental-club-career-entry-windows). Use a fresh build of the MCP server from the same branch. These tools run locally on Windows with the game, its regular bridge on localhost port 5121 and the optional plugin under the same user account. There is no screen capture or OS input.
 
@@ -26,6 +26,35 @@ Example read requests after using the dedicated career entry tool
 {"name":"ui_wait","arguments":{"name":"GameCreationStartJourneyScreen","timeoutMs":10000}}
 {"name":"ui_inspect","arguments":{"className":"anchor-advancedstart","controls":true}}
 ```
+
+## Configured career forms (0.6.0)
+
+On a supervised investigation copy, generic actions require a local rule.
+To enable the set piece example, review [controls.example.json](controls.example.json)
+and copy it to `BepInEx/config/mcpfm.careerentry.controls.json`. Only install
+trusted rules. The plugin reads up to 64 KiB and 128 rules on each request.
+Remove the file to disable these actions. The MCP client cannot edit it.
+
+* Require a single tool panel and a single visible named container. Extra
+  panels block matching. Within that container match an ancestor, kind,
+  and exact name or class. Buttons require a name and one matching event.
+  Ambiguous matches receive no actionable ID. No rule enables text entry.
+* Run `ui_inspect` with the container name, then inspect `under` its path
+  with `controls=true`. Verify the count, page and group. Read `state.value`
+  for radio selection and `advised` for the configured visible marker.
+  `texts` contains up to 128 non-field labels truncated to 256 characters.
+* Use the existing click, select or scroll preview. Check the role, label,
+  path, kind and previous state. IDs bind the session, configuration,
+  panel and container identities, displayed text and matched control states.
+  Inspect again after each write. A role describes a structural match only.
+  The example's `next` button also submits the final page. Never assume
+  every click on that control just navigates.
+* After the set piece wizard, poll the original message for a response.
+  `get_message_screen` can offer `LeaveSetPieces` only after this plugin
+  opened that wizard, when the editor is visible, the wizard is gone and
+  the same message has a response with no required action. Preview this
+  option with `open_message_screen`, apply once and check `get_screen`.
+  If the message panel returns, verify the selection before `BackToPortal`.
 
 ## Message navigation on a supervised copy (0.5.1)
 

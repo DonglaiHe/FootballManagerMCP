@@ -109,6 +109,8 @@ internal static class MessageScreen
         var tactics = MessageNavigation.TacticsCard(keys, opened, id, step);
         var returned = MessageNavigation.ReturnedCard(keys, opened, id, step);
         var landing = MessageNavigation.SetPiecesLanding(keys, opened, id, step);
+        var wizardVisible = false;
+        var editors = 0;
         var replies = new List<(string Label, SIButton Button)>();
         var details = new List<object>();
         var labels = new List<string>();
@@ -128,6 +130,15 @@ internal static class MessageScreen
             }
             foreach (var node in UiDialogs.Descendants(panel).Where(UiControls.Visible))
             {
+                if (panel.name == "OnThePitchSetPiecesTool")
+                {
+                    wizardVisible |= node.name == "SetPieceWizard";
+                    if (node.name == "SelectBar")
+                    {
+                        editors++;
+                        hash.Add(node.Pointer);
+                    }
+                }
                 if (panel.name != "PortalScreen" && labels.Count < 160 &&
                     node.TryCast<TextElement>()?.text is {Length: > 0} text && !UiControls.InField(node))
                 {
@@ -212,6 +223,11 @@ internal static class MessageScreen
         if (MessageNavigation.CanLeaveMessages(keys, active, id) && UiDialogs.BackButton(panels) is { } back)
         {
             options.Add(("BackToPortal", "", back));
+        }
+        if (options.Count == 0 && MessageNavigation.CanLeaveSetPieces(keys, opened, id, step,
+            message, wizardVisible, editors) && UiDialogs.BackButton(panels) is { } leave)
+        {
+            options.Add(("LeaveSetPieces", "", leave));
         }
         foreach (var option in options)
         {

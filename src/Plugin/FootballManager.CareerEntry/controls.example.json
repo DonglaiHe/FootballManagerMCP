@@ -1,0 +1,20 @@
+[
+  {
+    "Panel": "OnThePitchSetPiecesTool",
+    "Container": "SetPieceWizard",
+    "Within": "StatesSetPieceWizardSetup",
+    "Kind": "radio",
+    "Class": "buttons-content-row-set-pieces",
+    "Role": "choice",
+    "Advice": "StaffPreference"
+  },
+  {
+    "Panel": "OnThePitchSetPiecesTool",
+    "Container": "SetPieceWizard",
+    "Within": "StatesSetPieceWizardSetup",
+    "Kind": "button",
+    "Name": "buttons-next-primary-default",
+    "Event": "EventToPluginContext",
+    "Role": "next"
+  }
+]

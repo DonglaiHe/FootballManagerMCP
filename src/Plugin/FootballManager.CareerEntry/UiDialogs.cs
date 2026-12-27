@@ -248,7 +248,7 @@ internal static class UiDialogs
         }
     }
 
-    private static IEnumerable<VisualElement> Panels(VisualElement root) =>
+    internal static IEnumerable<VisualElement> Panels(VisualElement root) =>
         Descendants(root).Where(x => x.GetIl2CppType().Name == "Panel" && UiControls.Visible(x));
 
     internal static IEnumerable<VisualElement> Descendants(VisualElement node)

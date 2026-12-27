@@ -191,6 +191,10 @@ internal static class MessageScreen
         {
             options.Clear();
         }
+        if (MessageNavigation.CanLeaveMessages(keys, active, id) && UiDialogs.BackButton(panels) is { } back)
+        {
+            options.Add(("BackToPortal", "", back));
+        }
         foreach (var option in options)
         {
             hash.Add(UiControls.Identity(option.Button, option.Kind));

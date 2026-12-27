@@ -90,17 +90,10 @@ internal static class TacticSetup
                 }
             }
         }
-        else if (tiles.Length == 0)
+        else if (tiles.Length == 0 && UiDialogs.BackButton(panels) is { } back)
         {
-            var bar = panels.Single(x => x.name == "OverviewTitleBar");
-            var back = UiDialogs.Descendants(bar).Where(x => x.name == "BackButton" &&
-                x.ClassListContains("ios-back-button") && x.enabledInHierarchy && UiControls.Visible(x) &&
-                UiControls.Reachable(x) && x.TryCast<SIButton>() != null).ToArray();
-            if (back.Length == 1)
-            {
-                hash.Add(back[0].Pointer);
-                options.Add(("Back", "", back[0].name, false, () => back[0].Cast<SIButton>().SimulateButtonClick()));
-            }
+            hash.Add(back.Pointer);
+            options.Add(("Back", "", back.name, false, () => back.SimulateButtonClick()));
         }
         foreach (var option in options)
         {

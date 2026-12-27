@@ -14,6 +14,19 @@ internal static class UiDialogs
 
     public static void Invalidate() => ticket = null;
 
+    public static SIButton? BackButton(IEnumerable<VisualElement> panels)
+    {
+        var bars = panels.Where(x => x.name == "OverviewTitleBar").ToArray();
+        if (bars.Length != 1)
+        {
+            return null;
+        }
+        var buttons = Descendants(bars[0]).Where(x => x.name == "BackButton" &&
+            x.ClassListContains("ios-back-button") && x.enabledInHierarchy && UiControls.Visible(x) &&
+            UiControls.Reachable(x) && x.TryCast<SIButton>() != null).ToArray();
+        return buttons.Length == 1 ? buttons[0].Cast<SIButton>() : null;
+    }
+
     public static string Run(IEnumerable<VisualElement?> roots, UiRequest request, JsonElement session, bool setup,
         UiHandles controls, JsonElement message)
     {

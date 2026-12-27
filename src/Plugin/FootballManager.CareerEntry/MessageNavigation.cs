@@ -8,6 +8,10 @@ internal static class MessageNavigation
         panels.Count(x => x == "PortalMessagesTool") == 1 &&
         CareerSession.PortalOnly(panels.Where(x => x != "PortalMessagesTool").ToArray());
 
+    public static bool CanLeaveMessages(string[] panels, IReadOnlyList<int> active, int requested) =>
+        requested > 0 && active.Count == 1 && active[0] == requested &&
+        panels.Count(x => x == "OverviewTitleBar") == 1 && MessagePanel(panels);
+
     public static bool TacticsCard(string[] panels, int opened, int requested, string? step) =>
         opened == requested && requested > 0 && step == "StartTacticsInduction" &&
         panels.Count(x => x == "TacticsIntroductionDynamicCard") == 1 &&

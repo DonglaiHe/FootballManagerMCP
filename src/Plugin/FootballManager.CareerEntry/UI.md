@@ -55,6 +55,19 @@ optional plugin, the following operations navigate without submitting a direct r
    both formations. Opening a panel is not a completed reply. Recheck `mustReply` and
    the date. Do not send a global Continue to dismiss a panel.
 
+## Returning from the inbox (0.5.3)
+
+Use the existing message tools. On the ordinary messages panel, inspect the
+currently selected message ID. A unique selection and one reachable title bar
+back button allow `BackToPortal`. Inspect and preview that option separately
+from any message actions. Its label can be empty. After applying it, verify the
+result with `get_screen`. Navigation history can vary.
+
+Tested on FM 27.2.1, Xbox PC, Chinese UI with bridge 0.13.1. The test opened
+individual visible rows using `OpenMessage`, rechecked `get_inbox` after each
+one and returned to the portal. There is no bulk read operation. Stop if a row
+is unavailable or the inbox changes unexpectedly.
+
 ## First tactic on a supervised copy (0.5.2)
 
 When no slot exists, `set_tactic` cannot create one. Open the planner through the

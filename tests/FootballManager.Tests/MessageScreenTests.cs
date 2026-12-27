@@ -44,6 +44,21 @@ public class MessageScreenTests
     }
 
     [Fact]
+    public void Leaving_mail_requires_one_matching_selection_and_no_other_tool()
+    {
+        string[] keys = ["GameWorldBackground", "OverviewTitleBar", "PortalScreen", "PortalMessagesTool"];
+        Assert.True(MessageNavigation.CanLeaveMessages(keys, [8], 8));
+        Assert.False(MessageNavigation.CanLeaveMessages(keys, [7], 8));
+        Assert.False(MessageNavigation.CanLeaveMessages(keys, [8, 8], 8));
+        Assert.False(MessageNavigation.CanLeaveMessages(keys, [], 8));
+        Assert.False(MessageNavigation.CanLeaveMessages(keys, [0], 0));
+        Assert.False(MessageNavigation.CanLeaveMessages([.. keys, "OverviewTitleBar"], [8], 8));
+        Assert.False(MessageNavigation.CanLeaveMessages([.. keys, "PortalMessagesTool"], [8], 8));
+        Assert.False(MessageNavigation.CanLeaveMessages([.. keys, "Unknown"], [8], 8));
+        Assert.False(MessageNavigation.CanLeaveMessages(keys[..3], [8], 8));
+    }
+
+    [Fact]
     public void Returning_from_the_planner_can_leave_just_the_card_on_the_portal()
     {
         string[] keys = ["GameWorldBackground", "PortalScreen", "TacticsIntroductionDynamicCard"];

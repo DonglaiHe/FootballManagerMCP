@@ -7,7 +7,7 @@ using FootballManager.Plugin;
 
 namespace FootballManager.CareerEntry;
 
-[BepInPlugin("mcpfm.careerentry", "Club career entry", "0.6.0")]
+[BepInPlugin("mcpfm.careerentry", "Club career entry", "0.6.1")]
 [BepInDependency("mcpfm.bridge")]
 public sealed class CareerEntryPlugin : BasePlugin
 {

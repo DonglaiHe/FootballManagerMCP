@@ -14,6 +14,27 @@ internal static class MessageScreen
     private static int opened;
     private static string? step;
     private static IntPtr background;
+    internal static string? ConversationStep(IntPtr world, string[] panels)
+    {
+        if (CareerControlRule.ConversationPanel(step) is not { } panel)
+        {
+            return null;
+        }
+        if (world != background || opened <= 0 || !panels.Contains(panel))
+        {
+            step = null;
+            return null;
+        }
+        return step;
+    }
+
+    internal static void EndConversation()
+    {
+        if (CareerControlRule.ConversationPanel(step) != null)
+        {
+            step = null;
+        }
+    }
     public static void Invalidate() => ticket = null;
 
     // A NewsItemReference's cached field can be zero. Use the same identifier

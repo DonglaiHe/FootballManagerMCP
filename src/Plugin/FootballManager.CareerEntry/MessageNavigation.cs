@@ -70,13 +70,19 @@ internal static class MessageNavigation
         if (record.ValueKind != JsonValueKind.Object || record.TryGetProperty("pending", out _) ||
             record.TryGetProperty("errors", out _) || !record.TryGetProperty("values", out var values) ||
             !values.TryGetProperty("UniqueId", out var item) || item.GetInt32() != id ||
-            !Flag(values, "NewsHasResponded", false) || !Flag(values, "SpeakTo.Actions.HasRequiredAction", true) ||
+            !Flag(values, "NewsHasResponded", false) ||
             !values.TryGetProperty(Buttons, out var buttons) || buttons.ValueKind != JsonValueKind.Array ||
             buttons.GetArrayLength() != labels.Count || labels.Distinct(StringComparer.Ordinal).Count() != labels.Count)
         {
             return [];
         }
         var result = new string?[labels.Count];
+        var required = Flag(values, "SpeakTo.Actions.HasRequiredAction", true);
+        if (!required && !(labels.Count == 1 && Flag(values, "SpeakTo.Actions.HasRequiredAction", false) &&
+            Conversation(buttons[0], id, false) != null))
+        {
+            return [];
+        }
         for (var i = 0; i < labels.Count; ++i)
         {
             // The wrapped action bar lays out the bridge's last action first.
@@ -89,15 +95,45 @@ internal static class MessageNavigation
                 return [];
             }
             if (Flag(button, "IsSimpleButton", true) && Flag(button, "IsNewsActionButton", true) &&
-                Flag(button, "IsOpenPanelAction", true) && Flag(button, "IsDisabled", false) &&
+                Flag(button, "IsOpenPanelAction", required) && Flag(button, "IsDisabled", false) &&
                 Flag(button, "IsHeader", false) && Flag(button, "IsExitButton", false) &&
                 Flag(button, "IsContinueMatchFlowButton", false) && Flag(button, "IsPopupButton", false) &&
                 button.TryGetProperty("NewsAction", out var action) && button.TryGetProperty("Event", out var code))
             {
-                result[i] = Action(action.GetInt32(), code.GetUInt32());
+                result[i] = Conversation(button, id, required) ?? (required ? Action(action.GetInt32(), code.GetUInt32()) : null);
             }
         }
         return result;
+    }
+
+    // Action 33 is shared by conversations. Only the manager's introduction
+    // is in scope. A press invitation carries the originating message ID.
+    internal static string? Conversation(JsonElement button, int id, bool required)
+    {
+        if (id <= 0 || button.ValueKind != JsonValueKind.Object ||
+            !button.TryGetProperty("NewsAction", out var action) || action.ValueKind != JsonValueKind.Number ||
+            !action.TryGetInt32(out var code) || code != (required ? 15 : 33) ||
+            !button.TryGetProperty("Event", out var evt) || evt.ValueKind != JsonValueKind.Number ||
+            !evt.TryGetInt32(out var eventId) || eventId != 0 ||
+            !button.TryGetProperty("ActionDataReferences", out var data) || data.ValueKind != JsonValueKind.Array)
+        {
+            return null;
+        }
+        var parameters = data.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object &&
+            x.TryGetProperty("NewsItemActionParameter", out var key) && key.ValueKind == JsonValueKind.Number &&
+            key.TryGetInt32(out var index) && index == 0).ToArray();
+        if (parameters.Length != 1 || !parameters[0].TryGetProperty("NewsItemActionDataReference", out var reference))
+        {
+            return null;
+        }
+        if (required)
+        {
+            return reference.ValueKind == JsonValueKind.Number && reference.TryGetInt32(out var message) &&
+                message == id ? "AttendPressConference" : null;
+        }
+        return reference.ValueKind == JsonValueKind.Object && Flag(reference, "ConversationHumanInstigated", true) &&
+            reference.TryGetProperty("ConversationInteractionTopic", out var topic) && topic.ValueKind == JsonValueKind.Number &&
+            topic.TryGetInt32(out var number) && number == 9043 ? "IntroduceToTeam" : null;
     }
 
     // FM 27.2.1. Use the pair, not the event alone. Negotiation also has event zero.

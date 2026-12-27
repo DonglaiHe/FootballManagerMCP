@@ -98,6 +98,10 @@ internal static class UiControls
             target.name == "AddNewManagerButtonGameStarted" && CareerButton.OpenedHere;
         UiDialogs.Invalidate();
         MessageScreen.Invalidate();
+        if (form?.Describe(target).Role == "finish")
+        {
+            MessageScreen.EndConversation();
+        }
         TacticSetup.Invalidate();
         if (setup && kind == "button" && request.Op == "click" &&
             CareerSession.IsManagerStart(selecting, target.name))

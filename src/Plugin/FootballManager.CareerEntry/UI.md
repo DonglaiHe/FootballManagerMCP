@@ -27,6 +27,33 @@ Example read requests after using the dedicated career entry tool
 {"name":"ui_inspect","arguments":{"className":"anchor-advancedstart","controls":true}}
 ```
 
+## Career conversations and overview (0.6.1)
+
+Use the same local configuration file as for forms below. The example also
+enables responses in a press conference and a new manager team meeting.
+Conversation rules require the exact listed panels, including decorations,
+and the opening action in the same game world. An extra overlay blocks them.
+
+1. Open the exact invitation via `OpenMessage`. Inspect the selected message.
+   A mandatory press invitation can expose `AttendPressConference`. An
+   optional single-action manager introduction can expose `IntroduceToTeam`.
+   These options require the full corresponding action bar and data reference.
+   Other conversations with the same event are out of scope.
+2. Preview and apply the chosen invitation via `open_message_screen`.
+   Inspect `PressConferenceCard` or `TeamSpeakToDynamicCard`, then request
+   controls under the single panel path. Inspect the active question and
+   available labels each time. The example matches one outer button per
+   answer even when an inner button exposes the same text and event.
+3. Preview `ui_click` and apply a reviewed response once. Re-read after every
+   action. The total number of questions can change during the interview.
+   A `finish` control belongs to the exit row. Verify the meeting ended,
+   check the original invitation response in the inbox and check the screen.
+4. On the Chinese UI, a supervised copy can offer `ReturnToOverview` via
+   `get_dialog(includeMenu=true)` on a single messages, competition overview
+   or transfer news page. The first secondary tab must be identifiable
+   and reachable. Preview via `answer_dialog`, apply once, then verify
+   the clear portal. This navigation never sends Continue or Save.
+
 ## Configured career forms (0.6.0)
 
 On a supervised investigation copy, generic actions require a local rule.
@@ -35,7 +62,7 @@ and copy it to `BepInEx/config/mcpfm.careerentry.controls.json`. Only install
 trusted rules. The plugin reads up to 64 KiB and 128 rules on each request.
 Remove the file to disable these actions. The MCP client cannot edit it.
 
-* Require a single tool panel and a single visible named container. Extra
+* Standard forms require a single tool panel and a single visible named container. Extra
   panels block matching. Within that container match an ancestor, kind,
   and exact name or class. Buttons require a name and one matching event.
   Ambiguous matches receive no actionable ID. No rule enables text entry.

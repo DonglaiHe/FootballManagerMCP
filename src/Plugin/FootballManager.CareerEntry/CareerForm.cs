@@ -24,13 +24,15 @@ internal sealed class CareerForm
         }
         var panels = roots.Where(x => x != null).SelectMany(x => UiDialogs.Panels(x!)).ToArray();
         var keys = panels.Select(x => x.name).ToArray();
-        var rules = CareerControlRule.Parse(config).Where(r => r.OnScreen(keys)).ToArray();
-        if (rules.Length == 0)
+        var world = panels.FirstOrDefault(x => x.name == "GameWorldBackground");
+        var invitation = world == null ? null : MessageScreen.ConversationStep(world.Pointer, keys);
+        var rules = CareerControlRule.Parse(config).Where(r => r.OnScreen(keys, invitation)).ToArray();
+        if (rules.Select(r => r.Panel).Distinct().Count() != 1)
         {
             return form;
         }
         var panel = panels.Single(x => x.name == rules[0].Panel);
-        var containers = UiDialogs.Descendants(panel).Where(x => UiControls.Visible(x) &&
+        var containers = UiDialogs.Descendants(panel).Prepend(panel).Where(x => UiControls.Visible(x) &&
             rules.Any(r => r.Container == x.name)).ToArray();
         if (containers.Length != 1)
         {

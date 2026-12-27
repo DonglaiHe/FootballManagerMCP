@@ -16,5 +16,65 @@
     "Name": "buttons-next-primary-default",
     "Event": "EventToPluginContext",
     "Role": "next"
+  },
+  {
+    "Invitation": "AttendPressConference",
+    "Panels": ["GameWorldBackground", "PressConferenceCard", "Watermark", "GameVersion"],
+    "Panel": "PressConferenceCard",
+    "Container": "PressConferenceCard",
+    "Within": "SpeakToOptionalActionButton",
+    "Kind": "button",
+    "Name": "StandardButton",
+    "Class": "no-margin-no-padding",
+    "Event": "SpeakToActionEventContext",
+    "Role": "next"
+  },
+  {
+    "Invitation": "AttendPressConference",
+    "Panels": ["GameWorldBackground", "PressConferenceCard", "Watermark", "GameVersion"],
+    "Panel": "PressConferenceCard",
+    "Container": "PressConferenceCard",
+    "Within": "SpeakToMeetingAnswerActionButton",
+    "Kind": "button",
+    "Name": "StandardButton",
+    "Class": "margin-horizontal-global-gap-none",
+    "Event": "SpeakToActionEventContext",
+    "Role": "reply"
+  },
+  {
+    "Invitation": "AttendPressConference",
+    "Panels": ["GameWorldBackground", "PressConferenceCard", "Watermark", "GameVersion"],
+    "Panel": "PressConferenceCard",
+    "Container": "PressConferenceCard",
+    "Within": "ExitButtonsVisible",
+    "Kind": "button",
+    "Name": "StandardButton",
+    "Class": "speakto-button-interaction-button-exit-property-1-default",
+    "Event": "SpeakToActionEventContext",
+    "Role": "finish"
+  },
+  {
+    "Invitation": "IntroduceToTeam",
+    "Panels": ["GameWorldBackground", "TeamSpeakToDynamicCard", "Watermark", "GameVersion"],
+    "Panel": "TeamSpeakToDynamicCard",
+    "Container": "TeamSpeakToDynamicCard",
+    "Within": "SpeakToMeetingAnswerActionButton",
+    "Kind": "button",
+    "Name": "StandardButton",
+    "Class": "margin-horizontal-global-gap-none",
+    "Event": "SpeakToActionEventContext",
+    "Role": "reply"
+  },
+  {
+    "Invitation": "IntroduceToTeam",
+    "Panels": ["GameWorldBackground", "TeamSpeakToDynamicCard", "Watermark", "GameVersion"],
+    "Panel": "TeamSpeakToDynamicCard",
+    "Container": "TeamSpeakToDynamicCard",
+    "Within": "ExitButtonsVisible",
+    "Kind": "button",
+    "Name": "StandardButton",
+    "Class": "speakto-button-interaction-button-exit-property-1-default",
+    "Event": "SpeakToActionEventContext",
+    "Role": "finish"
   }
 ]

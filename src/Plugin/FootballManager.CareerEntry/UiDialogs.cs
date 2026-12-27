@@ -14,6 +14,21 @@ internal static class UiDialogs
 
     public static void Invalidate() => ticket = null;
 
+    private static SIButton? OverviewTab(VisualElement bar)
+    {
+        var lists = Descendants(bar).Where(x => x.name == "SecondaryTabsList" && UiControls.Visible(x)).ToArray();
+        if (lists.Length != 1 || lists[0].TryCast<StreamedObjectList>() is not { } list)
+        {
+            return null;
+        }
+        var candidates = Descendants(lists[0]).Where(x => x.parent?.name == "ButtonOrDropdownSwitch" &&
+            x.ClassListContains("secondary-navigation-padding-box") && x.enabledInHierarchy &&
+            UiControls.Visible(x) && UiControls.Reachable(x) && x.TryCast<SIButton>() != null &&
+            list.ListElement?.FindActiveItemContaining(x)?.Index == 0 &&
+            Labels(Descendants(x)).Select(t => t.Replace("\u200b", "")).SequenceEqual(["概要"])).ToArray();
+        return candidates.Length == 1 ? candidates[0].Cast<SIButton>() : null;
+    }
+
     public static SIButton? BackButton(IEnumerable<VisualElement> panels)
     {
         var bars = panels.Where(x => x.name == "OverviewTitleBar").ToArray();
@@ -73,7 +88,8 @@ internal static class UiDialogs
         {
             var dialogs = keys.Where(x => IsDialog(x) || (welcome && x == "GameCreationLoadingScreen")).ToArray();
             var actions = new List<string> { "ui_inspect" };
-            if (dialogs.Length > 0 || appearance || (portal && scope is "saved" or "investigation" or "exported"))
+            if (dialogs.Length > 0 || appearance || (copy && CareerSession.CanReturnToOverview(keys)) ||
+                (portal && scope is "saved" or "investigation" or "exported"))
             {
                 actions.Add("get_dialog");
             }
@@ -160,6 +176,20 @@ internal static class UiDialogs
             stamp.Add(UiControls.Identity(back[0], null));
             options.Add(("Back", "Return from manager appearance", () =>
                 back[0].Cast<SIButton>().SimulateButtonClick()));
+        }
+
+        if (panelName == null && menuRequested && copy && CareerSession.CanReturnToOverview(keys) &&
+            OverviewTab(panels.Single(x => x.name == "OverviewTitleBar")) is { } overview)
+        {
+            menu = allowed = true;
+            panelName = "PortalNavigation";
+            foreach (var p in panels)
+            {
+                stamp.Add(p.name);
+                stamp.Add(p.Pointer);
+            }
+            stamp.Add(UiControls.Identity(overview, null));
+            options.Add(("ReturnToOverview", "Return to the manager overview", () => overview.SimulateButtonClick()));
         }
 
         // Only the supervised copy offers an in-place save. Fresh saves can request the exit prompt.

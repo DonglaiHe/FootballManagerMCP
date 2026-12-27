@@ -4,6 +4,11 @@ namespace FootballManager.CareerEntry;
 
 internal static class CareerSession
 {
+    public static bool CanReturnToOverview(string[] panels) =>
+        panels.Count(x => x == "OverviewTitleBar") == 1 &&
+        panels.Count(x => x is "CompetitionsOverviewTool" or "NewsTransfersHubSite" or "PortalMessagesTool") == 1 &&
+        PortalOnly(panels.Where(x => x is not ("CompetitionsOverviewTool" or "NewsTransfersHubSite" or "PortalMessagesTool")).ToArray());
+
     public static bool PlannerOnly(string[] panels) =>
         panels.Count(x => x == "GameWorldBackground") == 1 &&
         panels.Count(x => x == "TacticalPlannerTool") == 1 &&

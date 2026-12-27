@@ -12,6 +12,17 @@ internal static class MessageNavigation
         requested > 0 && active.Count == 1 && active[0] == requested &&
         panels.Count(x => x == "OverviewTitleBar") == 1 && MessagePanel(panels);
 
+    public static bool SetPiecesLanding(string[] panels, int opened, int requested, string? step) =>
+        requested > 0 && opened == requested && step == "StartSetPiecesInduction" &&
+        panels.Count(x => x == "OnThePitchSetPiecesTool") == 1 &&
+        panels.Count(x => x == "OverviewTitleBar") == 1 &&
+        CareerSession.PortalOnly(panels.Where(x => x != "OnThePitchSetPiecesTool").ToArray());
+
+    public static bool WizardStart(string name, IReadOnlyList<string> events, IReadOnlyList<string> ancestors) =>
+        name == "button-primary-trailing-icon-label" && events.Count == 1 && events[0] == "EventToPluginContext" &&
+        ancestors.Count(x => x == "StatesSetPieceWizardStart") == 1 &&
+        ancestors.Count(x => x == "SetPieceWizard") == 1;
+
     public static bool TacticsCard(string[] panels, int opened, int requested, string? step) =>
         opened == requested && requested > 0 && step == "StartTacticsInduction" &&
         panels.Count(x => x == "TacticsIntroductionDynamicCard") == 1 &&
@@ -80,6 +91,7 @@ internal static class MessageNavigation
     public static string? Action(int newsAction, uint eventId) => (newsAction, eventId) switch
     {
         (171, 0) => "ViewClubVision",
+        (141, 1231635054) => "StartSetPiecesInduction",
         (158, 1231635054) => "StartTacticsInduction",
         (154, 1231635054) => "StartResponsibilitiesInduction",
         (153, 1231635054) => "StartTeamInduction",

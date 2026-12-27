@@ -55,6 +55,27 @@ optional plugin, the following operations navigate without submitting a direct r
    both formations. Opening a panel is not a completed reply. Recheck `mustReply` and
    the date. Do not send a global Continue to dismiss a panel.
 
+## Set piece introduction (0.5.5)
+
+Use the existing message tools on a supervised investigation copy. Opening the
+message, opening the introduction and starting the questionnaire are three
+separate actions. Inspect again and preview each option before applying it.
+
+1. Use `OpenMessage` for the required row. Verify the unique active message ID.
+2. `StartSetPiecesInduction` requires the matching enabled panel action in the
+   full action bar. FM 27.2.1 uses the same event for several introductions.
+3. Inspect the original ID on `OnThePitchSetPiecesTool`. Only the start state
+   inside `SetPieceWizard` can offer `BeginSetPiecesWizard`. That action opens
+   the questionnaire. Do not infer preferences from the button label.
+4. Read `get_screen`, inspect the same message ID for display details, and
+   check `get_inbox`. Stop for preference decisions. No selection or final
+   submission is exposed by these navigation options.
+
+On FM 27.2.1 (Xbox PC, Chinese UI, bridge 0.13.1), the test reached the first
+of six questions and verified that the message remained mandatory. The radio
+group's active row and the staff preference marker were on different options.
+The test stopped without changing an answer.
+
 ## Returning from the inbox (0.5.3)
 
 Use the existing message tools. On the ordinary messages panel, inspect the

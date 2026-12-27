@@ -75,6 +75,16 @@ internal static class MessageScreen
         return false;
     }
 
+    private static string[] AncestorNames(VisualElement node, VisualElement panel)
+    {
+        var names = new List<string>();
+        for (var p = node.parent; p != null && p.Pointer != panel.Pointer; p = p.parent)
+        {
+            names.Add(p.name);
+        }
+        return names.ToArray();
+    }
+
     public static string Run(UiRequest request, JsonElement session, List<VisualElement> panels, bool copy,
         bool portal, UiHandles controls, JsonElement message)
     {
@@ -98,6 +108,7 @@ internal static class MessageScreen
         var inMessages = MessageNavigation.MessagePanel(keys);
         var tactics = MessageNavigation.TacticsCard(keys, opened, id, step);
         var returned = MessageNavigation.ReturnedCard(keys, opened, id, step);
+        var landing = MessageNavigation.SetPiecesLanding(keys, opened, id, step);
         var replies = new List<(string Label, SIButton Button)>();
         var details = new List<object>();
         var labels = new List<string>();
@@ -145,6 +156,13 @@ internal static class MessageScreen
                     }
                 }
                 details.Add(new { panel = panel.name, node.name, label, bound, events });
+                // The landing page opens the questionnaire. Later pages can use the same
+                // button and event to commit preferences, so require the exact start state.
+                if (landing && panel.name == "OnThePitchSetPiecesTool" &&
+                    MessageNavigation.WizardStart(node.name, events, AncestorNames(node, panel)))
+                {
+                    options.Add(("BeginSetPiecesWizard", label, button));
+                }
                 if ((tactics || returned) && panel.name == "TacticsIntroductionDynamicCard" && events.Count == 1 &&
                     MessageNavigation.CardButton(node.name, events[0], node.ClassListContains("anchor-tactics")) is { } kind)
                 {

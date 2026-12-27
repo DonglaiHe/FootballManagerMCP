@@ -32,6 +32,59 @@ public class MessageScreenTests
     }
 
     [Fact]
+    public void Set_pieces_require_the_exact_event_and_a_pending_enabled_action()
+    {
+        JsonElement Record(int action = 141, uint eventId = 1231635054, bool responded = false,
+            bool disabled = false, bool required = true) =>
+            JsonSerializer.SerializeToElement(new Dictionary<string, object>
+            {
+                ["values"] = new Dictionary<string, object>
+                {
+                    ["UniqueId"] = 12, ["NewsHasResponded"] = responded,
+                    ["SpeakTo.Actions.HasRequiredAction"] = required,
+                    ["SpeakTo.Actions.ActionsForButtonsList"] = new[] { new
+                    {
+                        ActionTitle = "A", NewsAction = action, Event = eventId, IsSimpleButton = true,
+                        IsNewsActionButton = true, IsOpenPanelAction = true, IsDisabled = disabled,
+                        IsHeader = false, IsExitButton = false, IsContinueMatchFlowButton = false, IsPopupButton = false
+                    } }
+                }
+            });
+
+        string? OptionFor(JsonElement record) => Assert.Single(MessageNavigation.Read(record, 12, ["A"]));
+        Assert.Equal("StartSetPiecesInduction", OptionFor(Record()));
+        Assert.Null(OptionFor(Record(eventId: 0)));
+        Assert.Null(OptionFor(Record(action: 155)));
+        Assert.Null(OptionFor(Record(action: 156)));
+        Assert.Null(OptionFor(Record(disabled: true)));
+        Assert.Empty(MessageNavigation.Read(Record(responded: true), 12, ["A"]));
+        Assert.Empty(MessageNavigation.Read(Record(required: false), 12, ["A"]));
+        Assert.Empty(MessageNavigation.Read(Record(), 13, ["A"]));
+        Assert.Empty(MessageNavigation.Read(Record(), 12, ["B"]));
+    }
+
+    [Fact]
+    public void Only_the_original_set_pieces_landing_page_offers_start()
+    {
+        string[] panels = ["GameWorldBackground", "OverviewTitleBar", "PortalScreen", "OnThePitchSetPiecesTool"];
+        const string step = "StartSetPiecesInduction";
+        Assert.True(MessageNavigation.SetPiecesLanding(panels, 12, 12, step));
+        Assert.False(MessageNavigation.SetPiecesLanding(panels, 13, 12, step));
+        Assert.False(MessageNavigation.SetPiecesLanding(panels, 12, 12, "BeginSetPiecesWizard"));
+        Assert.False(MessageNavigation.SetPiecesLanding([.. panels, "TutorialDialog"], 12, 12, step));
+        Assert.False(MessageNavigation.SetPiecesLanding([.. panels, panels[^1]], 12, 12, step));
+        Assert.False(MessageNavigation.SetPiecesLanding(panels[..3], 12, 12, step));
+        const string name = "button-primary-trailing-icon-label";
+        string[] events = ["EventToPluginContext"];
+        string[] parents = ["Button", "StatesSetPieceWizardStart", "SetPieceWizard"];
+        Assert.True(MessageNavigation.WizardStart(name, events, parents));
+        Assert.False(MessageNavigation.WizardStart(name, events, ["Button", "Next", "SetPieceWizard"]));
+        Assert.False(MessageNavigation.WizardStart(name, events, parents[..2]));
+        Assert.False(MessageNavigation.WizardStart(name, [.. events, "Other"], parents));
+        Assert.False(MessageNavigation.WizardStart("Other", events, parents));
+    }
+
+    [Fact]
     public void Tactics_card_requires_the_same_message_and_no_overlay()
     {
         string[] keys = ["GameWorldBackground", "PortalScreen", "PortalMessagesTool", "TacticsIntroductionDynamicCard"];
